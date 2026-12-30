@@ -91,6 +91,25 @@ h3{font:700 18px Rubik,Arial,sans-serif;margin:18px 0 6px;color:var(--pine)}
 .tdo .btn{min-height:40px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;max-width:100%}
 .tdo .inf{flex:1 0 100%;font-size:14px;line-height:1.5;color:var(--mut);white-space:pre-line;overflow-wrap:anywhere}
 .iform label.f{display:grid;gap:4px;font-size:14px;font-weight:600}.iform label.f textarea{width:100%;font:inherit;font-weight:400;font-size:16px;color:inherit;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);overflow-wrap:anywhere}
+.tk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:14px 4px;border-bottom:1px solid var(--line);align-items:start}
+.tk>input[type=checkbox],.tpart input{width:24px;height:24px;accent-color:var(--teal);margin:1px 0 0}
+.tk .tt{font-size:17px;line-height:1.4;overflow-wrap:anywhere}
+.tk.done .tt{color:var(--mut);text-decoration:line-through}
+.tk .tm2{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:14px;color:var(--mut);margin-top:2px}
+.tk .tb2{grid-column:1/-1}
+.tk .late{color:var(--err);font-weight:700}.tk .soon{color:var(--amb);font-weight:700}
+.tk .wt{background:var(--ambbg);color:#5c3b06;border-radius:10px;padding:8px 12px;font-size:15px;margin:6px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+.tpart{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:8px 0}
+.tpart label{display:contents;cursor:pointer}
+.tpart.done b{color:var(--mut);text-decoration:line-through;font-weight:400}
+.tpart .tdo{grid-column:2}
+.tmore{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--soft);border-radius:12px;padding:10px;margin-top:10px}
+.tmore .inp{max-width:190px}
+.tkt{display:block;width:100%;background:#fff;border-radius:8px;margin:0 0 12px}
+#tkv{position:fixed;inset:0;z-index:3500;background:#fff;color:#18211d;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 28px}
+#tkv .bar2{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 12px}
+.hcard li.late span,.hcard li.soon span{color:#ffd27d;font-weight:700}
+textarea.msgt{width:100%;min-height:36vh}
 .item.it2{flex-wrap:nowrap}.item.it2 .tx{flex:1 1 0}
 .item.done .tx{color:var(--mut);text-decoration:line-through}
 .item select{font-size:14px;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--bg);max-width:180px}
@@ -399,13 +418,13 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* ---------- app layer: talks to Google from outside, and keeps working with no signal ----------
    Trips are kept on the phone and shown at once, then refreshed. Simple changes made with no signal wait in a queue. */
-const VER='1.1',API='https://script.google.com/macros/s/AKfycbzsSKTfBEMfc4Q2Gk2aH3FaZtuDJA4ygOmFQXAU4h5KeLA4G4DyVIdSBXf4SSVDtzEf/exec';
+const VER='1.2',API='https://script.google.com/macros/s/AKfycbzsSKTfBEMfc4Q2Gk2aH3FaZtuDJA4ygOmFQXAU4h5KeLA4G4DyVIdSBXf4SSVDtzEf/exec';
 const KEY='tripHubToken',LS={get(k){try{return localStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}},json(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}};
 let TOKEN=LS.get(KEY),OFF=false,FORCE=new Set(),EDITS=0,FLUSH=null,LOGOUT=0,NEWVER=false,WAITING=null;
 const offErr=()=>Object.assign(new Error('אין קליטה. הפעולה הזאת צריכה חיבור לרשת.'),{offline:true});
 async function raw(fn,...args){
  if(!navigator.onLine){OFF=true;netBar();throw offErr()}
- const inner=fn=='call'?args[1]:fn,ms=/upload|createAlbum|importTrip|getPhoto|listPhotos/.test(inner)?180000:30000,c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+ const inner=fn=='call'?args[1]:fn,ms=/upload|createAlbum|importTrip|getPhoto|listPhotos|Ticket/.test(inner)?180000:30000,c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
  let j;
  try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args}),credentials:'omit',signal:c.signal});j=JSON.parse(await r.text())}
  catch(e){OFF=true;netBar();throw offErr()}finally{clearTimeout(t)}
@@ -414,7 +433,7 @@ async function raw(fn,...args){
  return j.data;
 }
 const queue=()=>LS.json('outbox')||[],setQueue=q=>{q.length?LS.set('outbox',JSON.stringify(q)):LS.del('outbox');netBar()};
-function wipe(){try{Object.keys(localStorage).filter(k=>k.startsWith('c_')).forEach(LS.del)}catch(e){}}
+function wipe(){tkDb('readwrite',s=>s.clear()).catch(()=>{});SAVED.clear();try{Object.keys(localStorage).filter(k=>k.startsWith('c_')).forEach(LS.del)}catch(e){}}
 function authLost(){setToken('');wipe();login();return new Error('צריך להיכנס שוב.')}
 const server=(fn,a)=>raw('call',TOKEN,fn,a).catch(e=>{throw e&&/AUTH/.test(e.message)?authLost():e});
 const cacheKey=(fn,a)=>fn=='bootstrap'?'c_boot':'c_trip_'+a[0];
@@ -423,10 +442,10 @@ const newId=()=>{const s='abcdefghijklmnopqrstuvwxyz0123456789',r=crypto.getRand
 const nowStamp=()=>isoLocal(new Date());
 /* What each change looks like before the server has answered. The same rules as in Code.gs. */
 const LOCAL={
- saveTask:x=>{if(!x.title)throw new Error('צריך לכתוב את המשימה.');return Object.assign({createdBy:D.me.email},x,{assignee:String(x.assignee||'').toLowerCase(),status:x.status=='done'?'done':'open',updatedAt:nowStamp()})},
+ saveTask:x=>{if(!x.title)throw new Error('צריך לכתוב את המשימה.');const o=T.tasks.find(t=>t.id==x.id)||{createdBy:D.me.email,links:[],parts:[],info:''},r=Object.assign({},o,JSON.parse(JSON.stringify(x)),{assignee:String(x.assignee||'').toLowerCase(),status:x.status=='done'?'done':'open',updatedAt:nowStamp()});if(x.partOp){r.parts=r.parts.map(p=>p.label==x.partOp.label?Object.assign({},p,{done:x.partOp.done}):p);r.status=r.parts.every(p=>p.done)?'done':'open';delete r.partOp}if(r.status=='done')r.wait=null;return r},
  saveItem:x=>{if(!x.text)throw new Error('צריך לכתוב את הפריט.');return Object.assign({},x,{category:x.category||'כללי',done:x.done?'yes':'',updatedAt:nowStamp()})},
  saveExpense:x=>{const n=Math.round(Number(String(x.amount).replace(/[$,\s]/g,''))*100)/100;if(!(n>0))throw new Error('צריך לכתוב סכום.');return Object.assign({createdBy:D.me.email,createdAt:nowStamp()},T.expenses.find(e=>e.id==x.id),x,{amount:n})},
- saveBooking:x=>{if(!x.title)throw new Error('צריך לכתוב מה הזמנתם.');if(x.date&&x.endDate&&x.endDate<x.date)throw new Error('תאריך הסיום מוקדם מתאריך ההתחלה.');return Object.assign({createdBy:D.me.email},T.bookings.find(b=>b.id==x.id),x)},
+ saveBooking:x=>{if(!x.title)throw new Error('צריך לכתוב מה הזמנתם.');if(x.date&&x.endDate&&x.endDate<x.date)throw new Error('תאריך הסיום מוקדם מתאריך ההתחלה.');return Object.assign({createdBy:D.me.email,tickets:[]},T.bookings.find(b=>b.id==x.id),x)},
  saveJournal:x=>{if(!x.author)throw new Error('צריך לבחור מי כותב.');return Object.assign({createdBy:D.me.email,createdAt:nowStamp(),photoId:''},T.journal.find(j=>j.id==x.id),x)},
  setDayStatus:(t,d,s)=>Array.isArray(d)?d.map(k=>({tripId:t,date:k,status:s})):{tripId:t,date:d,status:s},
  saveShabbat:(t,k,o)=>{const c=JSON.parse(JSON.stringify(shData(k)));if(o.toggle!==undefined)c.list.forEach(i=>{if(i.t===o.toggle)i.done=!!o.done});if(o.add&&!c.list.some(i=>i.t==o.add))c.list.push({t:o.add,done:false});if(o.del)c.list=c.list.filter(i=>i.t!==o.del);if(o.addr!==undefined)c.addr=o.addr;if(o.note!==undefined)c.note=o.note;return c},
@@ -442,25 +461,39 @@ async function api(fn,...a){
  if(fn=='deleteTrip')LS.del('c_trip_'+a[0]);
  saveSoon();return r;
 }
+/* Tickets are kept in the phone's own database, because they are too big for the small storage. */
+const SAVED=new Set();
+function tkDb(mode,fn){return new Promise((ok,no)=>{const q=indexedDB.open('trips-tickets',1);q.onupgradeneeded=()=>q.result.createObjectStore('t',{keyPath:'id'});q.onerror=()=>no(q.error);q.onsuccess=()=>{const db=q.result,x=db.transaction('t',mode),r=fn(x.objectStore('t'));x.oncomplete=()=>{db.close();ok(r&&r.result)};x.onerror=x.onabort=()=>{db.close();no(x.error)}}})}
+async function keepTicket(id,trip,data){try{await tkDb('readwrite',s=>s.put({id,trip,data}));SAVED.add(id)}catch(e){}}
+async function loadTicket(trip,b,id){const c=await tkDb('readonly',s=>s.get(id)).catch(()=>null);if(c)return c.data;try{const d=await server('getTicket',[trip,b,id]);keepTicket(id,trip,d);return d}catch(e){throw e.offline?new Error('הכרטיס הזה עוד לא נשמר בטלפון. צריך לפתוח את האפליקציה פעם אחת עם קליטה.'):e}}
+let TKB=false;
+async function syncTickets(d){
+ if(TKB||!d||!d.trip||(d.trip.end&&d.trip.end<todayKey()))return;TKB=true;
+ try{const id=d.trip.tripId,have=await tkDb('readonly',s=>s.getAll()),want=(d.bookings||[]).flatMap(b=>(b.tickets||[]).map(t=>[b.id,t.id]));have.forEach(h=>SAVED.add(h.id));
+  for(const h of have)if(h.trip==id&&!want.some(w=>w[1]==h.id)){await tkDb('readwrite',s=>s.delete(h.id));SAVED.delete(h.id)}
+  let n=0;for(const [b,t] of want)if(!SAVED.has(t)){await keepTicket(t,id,await server('getTicket',[id,b,t]));n++}
+  if(n&&T&&T.trip.tripId==id&&tab=='book'&&calm())books();
+ }catch(e){}finally{TKB=false}
+}
 async function read(fn,a){
  const k=cacheKey(fn,a),c=LS.json(k);
- if(c&&!FORCE.has(k)){refresh(fn,a,k);return c.data}
- try{const e=EDITS,d=await server(fn,a);FORCE.delete(k);if(e==EDITS&&!queue().length)keep(k,d);if(fn=='bootstrap')afterBoot(d);return d}
+ if(c&&!FORCE.has(k)){refresh(fn,a,k);if(fn=='getTrip')syncTickets(c.data);return c.data}
+ try{const e=EDITS,d=await server(fn,a);FORCE.delete(k);if(e==EDITS&&!queue().length)keep(k,d);if(fn=='bootstrap')afterBoot(d);else syncTickets(d);return d}
  catch(e){if(e.offline&&c)return c.data;if(e.offline)throw new Error(fn=='getTrip'?'הטיול הזה עוד לא נשמר בטלפון. צריך לפתוח אותו פעם אחת עם קליטה.':'אין קליטה, ועוד לא נשמרו טיולים בטלפון.');throw e}
 }
 async function refresh(fn,a,k){
  try{
   if(queue().length&&!(await flush()))return;
   const e=EDITS,d=await server(fn,a);if(e!=EDITS||queue().length)return;
-  const old=LS.json(k),same=old&&JSON.stringify(old.data)==JSON.stringify(d);keep(k,d);
+  const old=LS.json(k),same=old&&JSON.stringify(old.data)==JSON.stringify(d);keep(k,d);if(fn=='getTrip')syncTickets(d);
   if(fn=='bootstrap'){afterBoot(d);if(!same&&D){D=d;if(view=='home'&&!busy&&!impFile)render();else if(view=='admin'&&!document.querySelector('#ue:focus'))render()}}
   else if(!same&&view=='trip'&&T&&T.trip.tripId==a[0])calm()?show(d):(WAITING=d,netBar());
  }catch(e){}
 }
 /* Fresh data replaces the screen only when nobody is in the middle of typing or editing. */
-function calm(){const f=document.activeElement;return!SH&&!busy&&!impFile&&!$('instm')&&!$('lb')&&!$('tbook')&&!$('bkl')&&!edBook&&!edTask&&!edItem&&!edJour&&!edExp&&!dayEdit&&!shEdit&&!confirmDel&&!confirmRes&&!(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)&&f.type!='checkbox')&&![...document.querySelectorAll('#tabbody input[type=text],#tabbody textarea')].some(x=>x.value!=x.defaultValue)}
+function calm(){const f=document.activeElement;return!SH&&!busy&&!impFile&&!$('instm')&&!$('lb')&&!$('tkv')&&!$('tbook')&&!$('bkl')&&!edBook&&!edTask&&!edItem&&!edJour&&!edExp&&!dayEdit&&!shEdit&&!confirmDel&&!confirmRes&&!(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)&&f.type!='checkbox')&&![...document.querySelectorAll('#tabbody input[type=text],#tabbody textarea')].some(x=>x.value!=x.defaultValue)}
 function show(d){WAITING=null;const y=scrollY;T=ready(JSON.parse(JSON.stringify(d)));MP={};trip();scrollTo(0,y);netBar()}
-function ready(t){t.plan=t.plan||{};['stops','days'].forEach(k=>{t.plan[k]=t.plan[k]||[]});['bookings','journal','names','expenses','inbox','shabbatList'].forEach(k=>{t[k]=t[k]||[]});t.emergency=t.emergency||{};t.shabbat=t.shabbat||{};return t}
+function ready(t){t.plan=t.plan||{};['stops','days'].forEach(k=>{t.plan[k]=t.plan[k]||[]});['bookings','journal','names','expenses','inbox','shabbatList','tasks','budget'].forEach(k=>{t[k]=t[k]||[]});t.emergency=t.emergency||{};t.shabbat=t.shabbat||{};return t}
 let saveT=0;function saveSoon(){clearTimeout(saveT);saveT=setTimeout(saveNow,400)}
 function saveNow(){clearTimeout(saveT);if(T&&T.trip&&D)keep('c_trip_'+T.trip.tripId,T)}
 addEventListener('pagehide',saveNow);
@@ -497,7 +530,7 @@ async function sync(){
 let PRE=false;async function afterBoot(d){
  if(PRE||!d.trips)return;PRE=true;
  try{Object.keys(localStorage).filter(k=>k.startsWith('c_trip_')&&!d.trips.some(t=>'c_trip_'+t.tripId==k)).forEach(LS.del);
-  for(const t of d.trips.filter(t=>!t.end||t.end>=todayKey())){const k='c_trip_'+t.tripId,c=LS.json(k);if(T&&T.trip&&T.trip.tripId==t.tripId)continue;if(c&&Date.now()-c.at<36e5)continue;const e=EDITS,x=await server('getTrip',[t.tripId]);if(e==EDITS&&!queue().length)keep(k,x)}
+  for(const t of d.trips.filter(t=>!t.end||t.end>=todayKey())){const k='c_trip_'+t.tripId,c=LS.json(k);if(T&&T.trip&&T.trip.tripId==t.tripId)continue;if(c&&Date.now()-c.at<36e5)continue;const e=EDITS,x=await server('getTrip',[t.tripId]);if(e==EDITS&&!queue().length)keep(k,x);while(TKB)await new Promise(z=>setTimeout(z,200));await syncTickets(x)}
  }catch(e){}finally{PRE=false}
 }
 function netBar(){
@@ -582,7 +615,7 @@ const dates=t=>esc(fmt(t.start))+'–'+esc(fmt(t.end))+' '+esc(String(t.start||'
 function heroCard(t){
  const now=phase(t)=='now',n=t.start?daysTo(t.start):null;
  return '<section class="hcard">'+coverImg(t)+'<div class="shade"></div>'+(t.cover&&t.cover.credit?'<span class="cr">'+esc(t.cover.credit)+'</span>':'')+'<div class="hc"><div>'+(now?'<p>יום '+(1-n)+' מתוך '+(daysTo(t.end)-n+1)+'</p>':n===null?'':'<p style="font-size:22px;font-weight:700">'+cdText(n)+'</p>')+'<h1>'+esc(t.title)+'</h1><p>'+dates(t)+'</p><p>'+esc(t.subtitle)+'</p><div class="row" style="margin-top:14px">'+(now?'<button class="btn" data-trip="'+esc(t.tripId)+'">מה עושים היום</button>':'<button class="btn" data-trip="'+esc(t.tripId)+'">לטיול</button>')+(t.open?'<button class="btn gh" data-trip="'+esc(t.tripId)+'" data-to="tasks">'+t.open+' משימות פתוחות</button>':'')+'</div></div>'+
-  (t.soon&&t.soon.length&&!now?'<div><b>המשימות הקרובות</b><ul>'+t.soon.map(x=>'<li>'+esc(x.title)+'<span>'+esc(monthLabel(x.due))+'</span></li>').join('')+'</ul></div>':'')+'</div></section>';
+  (t.soon&&t.soon.length&&!now?'<div><b>'+(t.soon.every(urg)?'דחוף':'המשימות הקרובות')+'</b><ul>'+t.soon.map(x=>'<li class="'+urg(x)+'">'+esc(x.title)+'<span>'+esc(x.wait?'לחזור אליהם':dueText(x))+'</span></li>').join('')+'</ul></div>':'')+'</div></section>';
 }
 const tripCard=t=>'<div class="card tripcard'+(phase(t)=='past'?' past':'')+'" data-trip="'+esc(t.tripId)+'" role="button" tabindex="0"><div class="photo">'+coverImg(t)+'</div><div class="tb"><h2>'+esc(t.title)+'</h2><div class="lead" style="margin:0">'+dates(t)+(phase(t)=='next'&&t.start?' · עוד '+daysTo(t.start)+' ימים':'')+'</div><p style="margin:6px 0 0">'+esc(t.subtitle)+'</p></div></div>';
 function home(){
@@ -652,7 +685,7 @@ function askOverwrite(file,ds){
 
 /* ---------- trip ---------- */
 async function openTrip(id,to){
- view='trip';T=null;tab=to||'route';edBook=edJour=jDay=sosStop=shDate=edExp=mailSrc=exCat='';shEdit=false;TH={};MP={};simDay='';dayEdit=false;edTask=edItem='';WX={};sel=null;dayOpen=null;kidsOpen=null;confirmDel=confirmRes=false;top();
+ view='trip';T=null;tab=to||'route';edBook=edJour=jDay=sosStop=shDate=edExp=mailSrc=exCat=openTask='';HINT=null;closeTickets();shEdit=false;TH={};MP={};simDay='';dayEdit=false;edTask=edItem='';WX={};sel=null;dayOpen=null;kidsOpen=null;confirmDel=confirmRes=false;top();
  $('main').innerHTML='<div class="loading">טוען את הטיול…</div>';
  try{T=ready(await api('getTrip',id))}catch(e){fail(e);view='home';render();return}
  T.plan=T.plan||{stops:[],days:[]};T.plan.stops=T.plan.stops||[];T.plan.days=T.plan.days||[];T.bookings=T.bookings||[];T.journal=T.journal||[];T.emergency=T.emergency||{};T.names=T.names||[];T.expenses=T.expenses||[];T.shabbat=T.shabbat||{};T.shabbatList=T.shabbatList||[];T.inbox=T.inbox||[];
@@ -699,14 +732,14 @@ function bkCard(b,mini){
  return '<div class="bk'+(past&&!mini?' past':'')+'"><div class="bt"><h3>'+esc(b.title)+'</h3><span class="ty">'+esc(BT[b.type]||'')+'</span></div><div class="tm">'+
   (b.date||b.time?'<div><span>'+L[0]+'</span><b>'+(b.date?esc(wdOf(b.date)):'')+(b.time?' '+esc(hm(b.time)):'')+'</b></div>':'')+(b.endDate||b.endTime?'<div><span>'+L[1]+'</span><b>'+(b.endDate?esc(wdOf(b.endDate)):'')+(b.endTime?' '+esc(hm(b.endTime)):'')+'</b></div>':'')+
   (b.confirm?'<div><span>מספר אישור</span><bdi class="conf" dir="ltr">'+esc(b.confirm)+'</bdi></div>':'')+(b.cancelBy&&(!mini||b.draft!=null)?'<div><span>ביטול חינם עד</span><b>'+esc(wdOf(b.cancelBy))+'</b></div>':'')+'</div>'+
-  (b.address?'<p><bdi dir="auto">'+esc(b.address)+'</bdi></p>':'')+(b.note&&(!mini||b.draft!=null)?'<p>'+esc(b.note)+'</p>':'')+
-  '<div class="row" style="margin-top:10px">'+(b.address?ext(mapQ(b.address),'↗ ניווט',' sm'):'')+(b.phone?'<a class="btn sm" href="'+esc(telHref(b.phone))+'" target="_blank">חיוג <bdi dir="ltr">'+esc(b.phone)+'</bdi></a>':'')+(b.fileUrl?ext(b.fileUrl,'האישור',' sm'):'')+(b.url?ext(b.url,'לאתר',' sm'):'')+
-  (b.draft!=null?'<button class="btn sm" data-edbook="dr'+b.draft+'">תיקון</button>':mini?'<button class="btn sm" data-tab="book">כל ההזמנות</button>':'<button class="gbtn" data-edbook="'+esc(b.id)+'">עריכה</button>'+(can?'<button class="gbtn" data-delbook="'+esc(b.id)+'" style="color:var(--err)">מחיקה</button>':''))+'</div></div>';
+  (b.address?'<p><bdi dir="auto">'+esc(b.address)+'</bdi></p>':'')+(b.note&&(!mini||b.draft!=null)?'<p>'+esc(b.note)+'</p>':'')+(+b.price&&!mini?'<p>'+money(b.price)+(b.cat?', '+esc(b.cat):'')+(b.paid?', שולם':', עוד לא שולם')+'</p>':'')+
+  '<div class="row" style="margin-top:10px">'+((b.tickets||[]).length?'<button class="btn solid sm" data-tkopen="'+esc(b.id)+'">הצגת הכרטיס</button>':'')+(b.address?ext(mapQ(b.address),'↗ ניווט',' sm'):'')+(b.phone?'<a class="btn sm" href="'+esc(telHref(b.phone))+'" target="_blank">חיוג <bdi dir="ltr">'+esc(b.phone)+'</bdi></a>':'')+(b.fileUrl?ext(b.fileUrl,'האישור',' sm'):'')+(b.url?ext(b.url,'לאתר',' sm'):'')+
+  (b.draft!=null?'<button class="btn sm" data-edbook="dr'+b.draft+'">תיקון</button>':mini?'<button class="btn sm" data-tab="book">כל ההזמנות</button>':'<label class="gbtn">+ כרטיס<input type="file" data-tkadd="'+esc(b.id)+'" accept="image/*,application/pdf" multiple hidden></label><button class="gbtn" data-edbook="'+esc(b.id)+'">עריכה</button>'+(can?'<button class="gbtn" data-delbook="'+esc(b.id)+'" style="color:var(--err)">מחיקה</button>':''))+'</div>'+((b.tickets||[]).length&&!mini?'<p class="foot" style="margin:8px 0 0">'+ticketNote(b)+'</p>':'')+'</div>';
 }
 function books(){
  if(edBook=='mail')return mailForm();
  if(edBook.startsWith('dr'))return bookForm(Object.assign({draft:edBook.slice(2)},DR[+edBook.slice(2)]));
- if(edBook)return bookForm(T.bookings.find(b=>b.id==edBook)||{type:'lodging'});
+ if(edBook)return bookForm(T.bookings.find(b=>b.id==edBook)||HINT||{type:'lodging'});
  const L=T.bookings.slice().sort(bkSort);
  $('tabbody').innerHTML='<h2>הזמנות</h2><p class="lead">טיסות, לינה, רכב ופעילויות: מספרי אישור, שעות, כתובות וטלפונים. כל משתתפי הטיול רואים אותן.</p>'+mailBox()+'<div class="row" style="margin-bottom:16px"><button class="btn solid" data-edbook="mail">+ ממייל אישור</button><button class="btn" data-edbook="new">מילוי ידני</button>'+(T.mailTo?'<button class="btn" data-act="mailchk">בדיקת מיילים</button>':'')+'</div>'+(T.mailTo?'<p class="lead">הכי קל: להעביר את מייל האישור אל <bdi dir="ltr"><b>'+esc(T.mailTo)+'</b></bdi>, מכתובת שמאושרת באתר. הוא יחכה כאן לאישור.</p>':'')+(L.length?L.map(b=>bkCard(b)).join(''):'<div class="empty">עוד אין הזמנות. הכי קל: להעתיק מייל אישור וללחוץ על "ממייל אישור".</div>');
 }
@@ -716,10 +749,39 @@ function bookForm(b){
   '<label class="w">מה הוזמן<input class="inp" type="text" data-b="title" value="'+esc(b.title)+'" required maxlength="200" placeholder="למשל: JetBlue 305, ניוארק–פורט לודרדייל"></label>'+
   f('date','<span id="bl0">'+L[0]+'</span>, תאריך','date')+f('time','שעה','time')+f('endDate','<span id="bl1">'+L[1]+'</span>, תאריך','date')+f('endTime','שעה','time')+
   '<label class="w">כתובת<input class="inp" type="text" data-b="address" value="'+esc(b.address)+'" dir="auto" maxlength="300"></label>'+f('phone','טלפון','tel','dir="ltr" maxlength="40"')+f('cancelBy','ביטול חינם עד','date')+
+  (isAdmin()&&b.draft==null?f('price','מחיר בדולרים','text','inputmode="decimal" dir="ltr"')+'<label>סעיף בתקציב<select class="inp" data-b="cat"><option value="">לא להוסיף לתקציב</option>'+[...new Set(T.budget.map(x=>x.category).concat(b.cat||[]))].map(c=>'<option'+(c==b.cat?' selected':'')+' value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></label><label class="w" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-b="paid" style="width:22px;height:22px"'+(b.paid?' checked':'')+'>כבר שולם</label><p class="foot w" style="margin:0">המחיר נוסף לבד ל"הוזמן" בתקציב. אם כבר רשמתם אותו שם, השאירו "לא להוסיף".</p>':'')+
   '<label class="w">קישור לאתר ההזמנה<input class="inp" type="url" data-b="url" value="'+esc(b.url)+'" dir="ltr" placeholder="https://"></label><label class="w">קובץ האישור, מתוך לשונית הקבצים<select class="inp" data-b="fileUrl" id="bfile"><option value="">בלי קובץ</option>'+(b.fileUrl?'<option value="'+esc(b.fileUrl)+'" selected>הקובץ השמור</option>':'')+'</select></label>'+
   '<label class="w">הערות<textarea class="inp" rows="3" data-b="note" maxlength="800">'+esc(b.note)+'</textarea></label></div><div class="row" style="margin-top:16px"><button class="btn solid">שמירה</button><button type="button" class="btn" data-act="bkx">ביטול</button></div></form>';
  api('listFiles',T.trip.tripId).then(L=>{const e=$('bfile');if(!e)return;const v=e.value;e.innerHTML='<option value="">בלי קובץ</option>'+(v&&!L.some(x=>x.url==v)?'<option value="'+esc(v)+'">הקובץ השמור</option>':'')+L.map(x=>'<option value="'+esc(x.url)+'">'+esc(x.name)+'</option>').join('');e.value=v}).catch(()=>{});
 }
+
+/* The same rule as in Code.gs: the price of a booking is part of "booked", and of "paid" once it is paid. */
+function bookMoney(old,cur){[[old,-1],[cur,1]].forEach(([b,k])=>{const n=b?Math.round(+b.price||0):0;if(!n||!b.cat)return;let r=T.budget.find(x=>x.category==b.cat);if(!r){if(k<0)return;r={tripId:T.trip.tripId,category:b.cat,low:0,high:0,booked:0,paid:0,note:''};T.budget.push(r)}r.booked=Math.max(0,(+r.booked||0)+k*n);if(b.paid)r.paid=Math.max(0,(+r.paid||0)+k*n)})}
+
+/* tickets: pictures that open from the booking. The installed app keeps them on the phone. */
+const ticketLoad=loadTicket,ticketKeep=keepTicket,ticketNote=b=>b.tickets.every(t=>SAVED.has(t.id))?'הכרטיס שמור בטלפון, ונפתח גם בלי קליטה.':'הכרטיס עוד לא נשמר בטלפון. זה קורה לבד כשיש קליטה.';let LOCK=null;
+const pdfUrl=f=>'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/'+f;
+async function pdfPages(file){
+ if(!window.pdfjsLib){await new Promise((ok,no)=>{const e=document.createElement('script');e.src=pdfUrl('pdf.min.js');e.integrity='sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';e.crossOrigin='anonymous';e.onload=ok;e.onerror=()=>no(new Error('לא הצלחנו לפתוח את ה־PDF. אפשר לצרף צילום מסך של הכרטיס.'));document.head.appendChild(e)});
+  const w=await(await fetch(pdfUrl('pdf.worker.min.js'),{integrity:'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2'})).blob();pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(w)}
+ const d=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise,out=[];
+ for(let i=1;i<=Math.min(d.numPages,10);i++){const p=await d.getPage(i),v0=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(3,1700/v0.width)}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await p.render({canvasContext:x,viewport:v}).promise;out.push(c.toDataURL('image/jpeg',.88).split(',')[1])}
+ return out;
+}
+async function addTickets(id,files){
+ if(!files.length||busy)return;busy=true;const trip=T.trip.tripId;let n=0;toast('מצרף את הכרטיס…');
+ try{for(const f of files){const pages=/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)?await pdfPages(f):[shrink(await loadImg(f),2200,.9)];for(const p of pages){const L=await api('addTicket',trip,id,f.name,p),b=T&&T.trip.tripId==trip&&T.bookings.find(x=>x.id==id);await ticketKeep(L[L.length-1].id,trip,'data:image/jpeg;base64,'+p);if(b)b.tickets=L;n++}}toast(n==1?'הכרטיס נשמר':n+' עמודים נשמרו')}
+ catch(e){fail(e&&/PDF|password|Invalid/i.test(e.name+e.message)&&!/[א-ת]/.test(e.message)?new Error('ה־PDF לא נפתח. אפשר לצרף צילום מסך של הכרטיס.'):e)}
+ busy=false;if(T&&tab=='book'&&!edBook)books();
+}
+async function openTickets(id){
+ closeTickets();const b=T.bookings.find(x=>x.id==id),trip=T.trip.tripId,can=isAdmin()||b.createdBy==D.me.email,el=document.createElement('div');el.id='tkv';el.setAttribute('role','dialog');
+ el.innerHTML='<div class="bar2"><b style="font-size:18px">'+esc(b.title)+'</b><button class="btn" data-act="tkclose">סגירה</button></div>'+(b.confirm?'<p style="margin:0 0 12px">מספר אישור: <bdi class="conf" dir="ltr">'+esc(b.confirm)+'</bdi></p>':'')+'<div id="tkl"><div class="loading">פותח…</div></div>';document.body.appendChild(el);document.body.style.overflow='hidden';
+ try{LOCK=navigator.wakeLock?await navigator.wakeLock.request('screen'):null}catch(e){}
+ const out=await Promise.all(b.tickets.map(async t=>{const del=can?'<button class="gbtn" data-tkdel="'+esc(id)+'|'+esc(t.id)+'" style="color:var(--err)">מחיקה</button>':'';try{return'<img class="tkt" alt="'+esc(t.name||'כרטיס')+'" src="'+esc(await ticketLoad(trip,id,t.id))+'">'+del}catch(e){return'<div class="empty">'+esc(e.message)+'</div>'}}));
+ if($('tkl'))$('tkl').innerHTML=out.join('');
+}
+function closeTickets(){if(LOCK){LOCK.release().catch(()=>{});LOCK=null}if($('tkv')){$('tkv').remove();document.body.style.overflow=''}}
 
 /* reading a confirmation mail that was pasted in */
 const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};HM.forEach((m,i)=>{MON[m]=i+1});
@@ -881,7 +943,14 @@ async function printRaw(html){
 /* today */
 const mins=t=>{const m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?m[1]*60+ +m[2]:null};
 const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
-const dueSort=(a,b)=>(a.due||'9')<(b.due||'9')?-1:1;
+/* A due date is a whole month or one exact day, with or without an hour. */
+const isMon=t=>!t.due||t.due.length==7||(/-01$/.test(t.due)&&!t.time&&!t.exact);
+const dueEnd=t=>{if(!t.due)return'9';if(!isMon(t))return t.due.slice(0,10);const d=parseD(t.due.slice(0,7)+'-01');return key(new Date(d.getFullYear(),d.getMonth()+1,0))};
+const waits=t=>!!(t.wait&&t.status!='done'),parked=t=>waits(t)&&!(t.wait.until&&t.wait.until<=todayKey());
+const urg=t=>{if(t.status=='done'||parked(t))return'';if(waits(t))return'soon';if(!t.due)return'';const n=daysTo(dueEnd(t));return n<0?'late':n<=3?'soon':''};
+const dayWord=k=>{const n=daysTo(k);return n==0?'היום':n==1?'מחר':wdOf(k)};
+const dueText=t=>{if(!t.due)return'';if(isMon(t)){const n=daysTo(dueEnd(t));return n<0?'היה מתוכנן ל'+monthLabel(t.due):n<=3?'עד סוף '+HM[+t.due.slice(5,7)-1]:monthLabel(t.due)}return(daysTo(t.due)<0?'עבר הזמן: ':'')+dayWord(t.due)+(t.time?' ב־'+t.time+(Intl.DateTimeFormat().resolvedOptions().timeZone!=D.tz?' '+tzName(D.tz):''):'')};
+const dueSort=(a,b)=>{const p=x=>(parked(x)?'1':'0')+(waits(x)&&x.wait.until?x.wait.until:dueEnd(x))+(x.time||'');return p(a)<p(b)?-1:1};
 /* What it takes to do a task: buttons that open the booking page, dial or write. A number or site written in the title gets a button too. */
 const RX={url:/https?:\/\/[^\s"<>]+|(?:[a-z0-9-]+\.)+(?:com|org|gov|net|edu|il|us|io|co)(?:\/[^\s"<>)]*)?/i,mail:/[^\s@"<>,()]+@[^\s@"<>,()]+\.[a-z]{2,}/i,tel:/\+?\(?\d[\d\s().-]{7,}\d/};
 function findLink(x){let m=x.match(RX.mail);if(m)return[m[0],{email:m[0]}];m=x.match(RX.url);if(m)return[m[0],{url:/^http/i.test(m[0])?m[0]:'https://'+m[0]}];m=x.match(RX.tel);if(m&&m[0].replace(/\D/g,'').length>=9)return[m[0],{phone:m[0].trim()}];return null}
@@ -892,13 +961,24 @@ function linkBtn(l){
  return l.url?'<a class="btn sm" target="_blank" rel="noopener" href="'+esc(l.url)+'">↗ '+esc(l.label||hostOf(l.url))+'</a>':l.phone?'<a class="btn sm" href="tel:'+esc(l.phone.replace(/[^\d+]/g,''))+'">חיוג'+(l.label?': '+esc(l.label):'')+' '+tel+'</a>':'<a class="btn sm" href="mailto:'+esc(l.email)+'">מייל: '+(l.label?esc(l.label):'<bdi dir="ltr">'+esc(l.email)+'</bdi>')+'</a>';
 }
 const NEEDS=/להזמין|הזמנ|להתקשר|לקנות כרטיס|לתאם|לפנות|לאשר|לשאול|לברר|לבקש/;
+const canMsg=l=>!!(l.phone||l.email);
+/* A phone and an address of the same contact share one message button. */
+function contactBtns(t,L){const A=linksOf(t),W=L.filter((l,i)=>canMsg(l)&&(l.msg||t.msg)&&L.findIndex(x=>canMsg(x)&&(x.msg||t.msg)&&x.label==l.label)==i);return L.map(linkBtn).join('')+W.map(l=>'<button class="btn sm" data-msg="'+esc(t.id)+'|'+A.indexOf(l)+'">הודעה מוכנה'+(W.length>1&&l.label?': '+esc(l.label):'')+'</button>').join('')}
 function taskDo(t,ask){
- if(t.status=='done')return'';const L=linksOf(t),miss=ask&&!L.length&&!t.info&&NEEDS.test(t.title);
- return L.length||t.info||miss?'<div class="tdo">'+(t.info?'<div class="inf">'+esc(t.info)+'</div>':'')+L.map(linkBtn).join('')+(miss?'<button class="gbtn" data-edtask="'+esc(t.id)+'">+ קישור או טלפון</button>':'')+'</div>':'';
+ if(t.status=='done')return'';const all=linksOf(t),P=t.parts||[],free=all.filter(l=>!l.part||!P.some(p=>p.label==l.part)),miss=ask&&!all.length&&!t.info&&NEEDS.test(t.title);
+ return(t.info||free.length||miss?'<div class="tdo">'+(t.info?'<div class="inf">'+esc(t.info)+'</div>':'')+contactBtns(t,free)+(miss?'<button class="gbtn" data-edtask="'+esc(t.id)+'">+ קישור או טלפון</button>':'')+'</div>':'')+
+  (P.length?'<div class="tparts"><div class="kv" style="margin-top:10px"><b>'+P.filter(p=>p.done).length+' מתוך '+P.length+' בוצעו</b></div>'+P.map((p,i)=>'<div class="tpart'+(p.done?' done':'')+'"><label><input type="checkbox" data-part="'+esc(t.id)+'|'+i+'"'+(p.done?' checked':'')+'><b>'+esc(p.label)+'</b></label>'+(p.done?'':'<div class="tdo">'+contactBtns(t,all.filter(l=>l.part==p.label))+'</div>')+'</div>').join('')+'</div>':'');
+}
+function taskRow(t,opts){
+ const u=urg(t),w=waits(t)&&t.wait,op=opts&&opts.full&&t.id==openTask,me=D.me.email;
+ const meta=[u=='late'||u=='soon'&&!w?'<span class="'+u+'">'+esc(dueText(t))+'</span>':opts&&opts.full&&isMon(t)?'':esc(dueText(t)),t.assignee?esc(nameOf(t.assignee)):''].filter(Boolean);
+ return '<div class="tk'+(t.status=='done'?' done':'')+'"><input type="checkbox" data-task="'+esc(t.id)+'"'+(t.status=='done'?' checked':'')+' aria-label="בוצע"><div><div class="tt">'+esc(t.title)+'</div>'+(meta.length?'<div class="tm2">'+meta.map(m=>'<span>'+m+'</span>').join('')+'</div>':'')+'</div>'+(opts&&opts.full?'<button class="gbtn" data-more="'+esc(t.id)+'" aria-expanded="'+!!op+'">'+(op?'סגירה':'עוד')+'</button>':'<span></span>')+
+  '<div class="tb2">'+(w?'<div class="wt"><b>מחכה לתשובה'+(w.until?', לחזור אליהם '+esc(dayWord(w.until)):'')+'</b>'+(w.note?'\n'+esc(w.note):'')+(w.by?'\n'+esc(w.by)+(w.at?', '+esc(stamp(w.at)):''):'')+'</div>':'')+taskDo(t,opts&&opts.full)+
+  (op?'<div class="tmore"><select class="inp" data-assign="'+esc(t.id)+'" aria-label="אחראי">'+opts.opt(t.assignee)+'</select><button class="btn sm" data-wait="'+esc(t.id)+'">'+(w?'עדכון התשובה':'מחכה לתשובה')+'</button><button class="btn sm" data-share="'+esc(t.id)+'">שיתוף</button><a class="btn sm" target="_blank" rel="noopener" href="'+esc(calLink(t))+'">ליומן גוגל</a><button class="btn sm" data-edtask="'+esc(t.id)+'">עריכה</button>'+(isAdmin()||t.createdBy==me?'<button class="btn sm danger" data-deltask="'+esc(t.id)+'">מחיקה</button>':'')+(t.updatedAt?'<span class="when">עודכן '+esc(stamp(t.updatedAt))+'</span>':'')+'</div>':'')+'</div></div>';
 }
 const linksText=L=>(L||[]).map(l=>(l.label?l.label+' ':'')+(l.url||l.phone||l.email)).join('\n');
 function parseLinks(text){return text.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const f=findLink(x);if(!f)throw new Error('לא מצאתי קישור, טלפון או מייל בשורה: '+x.slice(0,40));return Object.assign({label:x.replace(f[0],'').replace(/^[\s:|,–-]+|[\s:|,–-]+$/g,'')},f[1])})}
-function taskLines(L){return L.map(t=>'<div class="item"><input type="checkbox" data-task="'+esc(t.id)+'" aria-label="בוצע"><span class="tx">'+esc(t.title)+'<br><span class="when">'+esc(monthLabel(t.due))+(t.assignee?' · '+esc(nameOf(t.assignee)):'')+'</span></span>'+taskDo(t)+'</div>').join('')}
+function taskLines(L){return L.map(t=>taskRow(t)).join('')}
 function todayTab(){
  const d=liveDay();if(!d)return preTrip();
  const i=T.plan.days.indexOf(d),s=stopBy(d.stop),next=T.plan.days[i+1],z=dayTz(d),sc=d.schedule||[],pts=dayRoute(d);
@@ -916,7 +996,7 @@ function todayTab(){
  const xs=T.expenses.filter(x=>x.date==d.date);h+='<h3>הוצאות</h3><p style="margin:0 0 8px">'+(xs.length?'היום נרשמו '+money(xs.reduce((a,x)=>a+(+x.amount||0),0))+'.':'עוד לא נרשמו הוצאות היום.')+'</p><button class="btn" data-act="xnew">+ הוצאה</button>';
  const jt=[...new Set(T.journal.filter(j=>j.date==d.date).map(j=>j.author))];h+='<h3>יומן הטיול</h3><p style="margin:0 0 8px">'+(jt.length?'כבר כתבו היום: '+jt.map(esc).join(', ')+'.':'מה היה הכי כיף היום? משפט ותמונה מכל אחד.')+'</p><button class="btn" data-jopen="'+esc(d.date)+'">לכתיבה ביומן</button>';
  if(next){const f=(next.schedule||[])[0];h+='<h3>מחר</h3><div class="card"><b>'+esc((stopBy(next.stop)||{}).name||next.base)+'</b><div>'+esc(next.plan)+'</div>'+(f?'<div class="kv"><b>מתחילים ב־'+esc(hm(f.time))+':</b> '+esc(f.what)+'</div>':'')+(next.prep?'<div class="kv"><b>להכין:</b> '+esc(next.prep)+'</div>':'')+'</div>'}
- const ym=d.date.slice(0,7),tk=T.tasks.filter(t=>t.status!='done'&&t.due&&t.due.slice(0,7)<=ym).sort(dueSort).slice(0,6);
+ const tk=T.tasks.filter(t=>t.status!='done'&&!parked(t)&&t.due&&(isMon(t)?t.due.slice(0,7)<=d.date.slice(0,7):t.due<=addD(d.date,1))).sort(dueSort).slice(0,6);
  if(tk.length)h+='<h3>משימות פתוחות</h3>'+taskLines(tk);
  $('tabbody').innerHTML=h;markNow();loadWx(d);
 }
@@ -933,7 +1013,7 @@ function markNow(){
 setInterval(()=>{if(view=='trip'&&tab=='today'&&T)markNow()},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view=='trip'&&tab=='today'&&T&&!SH)todayTab()});
 function preTrip(){
- const f=T.plan.days[0],n=T.trip.start?daysTo(T.trip.start):null,open=T.tasks.filter(t=>t.status!='done').sort(dueSort),br=T.items.filter(i=>i.kind=='bring'),bu=T.items.filter(i=>i.kind!='bring'),left=L=>L.filter(i=>!i.done).length;
+ const f=T.plan.days[0],n=T.trip.start?daysTo(T.trip.start):null,open=T.tasks.filter(t=>t.status!='done').sort((a,b)=>(!urg(a)-!urg(b))||dueSort(a,b)),br=T.items.filter(i=>i.kind=='bring'),bu=T.items.filter(i=>i.kind!='bring'),left=L=>L.filter(i=>!i.done).length;
  let h=(n>0?'<div class="tnow">'+(n==1?'<div class="v">מחר יוצאים!</div>':'<div class="v" style="font-size:44px;margin:0">עוד '+n+' ימים</div>')+'<div class="k">בימי הטיול יופיע כאן מה עושים עכשיו ומה הלאה.</div></div>':'<p class="lead">היום הזה לא נמצא בתוכנית הטיול.</p>');
  h+='<div class="row" style="margin-bottom:8px">'+(f?'<button class="btn" data-act="simon">כך ייראה היום הראשון</button>':'')+(br.length?'<button class="btn" data-tab="shop" data-sk="bring">נשאר לארוז: '+left(br)+'</button>':'')+(bu.length?'<button class="btn" data-tab="shop" data-sk="buy">נשאר לקנות: '+left(bu)+'</button>':'')+'</div>';
  h+='<h3>המשימות הקרובות</h3>'+(open.length?taskLines(open.slice(0,6))+(open.length>6?'<button class="btn sm" style="margin-top:10px" data-tab="tasks">כל '+open.length+' המשימות</button>':''):'<div class="empty">כל המשימות בוצעו.</div>');
@@ -1213,28 +1293,61 @@ function tasks(){
  const mem=members(),me=D.me.email;
  let list=T.tasks.slice();
  if(tFilter.who=='mine')list=list.filter(t=>t.assignee==me);else if(tFilter.who=='none')list=list.filter(t=>!t.assignee);else if(tFilter.who!='all')list=list.filter(t=>t.assignee==tFilter.who);
- if(tFilter.st!='all')list=list.filter(t=>(t.status=='done')==(tFilter.st=='done'));
- const dk=t=>{const r=ymd(t.due);return r?r[0]*100+r[1]:999999};list.sort((a,b)=>dk(a)-dk(b));
+ if(tFilter.st=='wait')list=list.filter(waits);else if(tFilter.st!='all')list=list.filter(t=>(t.status=='done')==(tFilter.st=='done'));
+ const mk=t=>t.due?t.due.slice(0,7):'9999';list.sort((a,b)=>(!urg(a)-!urg(b))||(mk(a)<mk(b)?-1:mk(a)>mk(b)?1:dueSort(a,b)));const nw=T.tasks.filter(waits).length;
  const opt=sel=>'<option value="">ללא אחראי</option>'+mem.map(e=>'<option value="'+esc(e)+'"'+(sel==e?' selected':'')+'>'+esc(nameOf(e))+'</option>').join('');
  const done=T.tasks.filter(t=>t.status=='done').length;
   let h='<h2>משימות</h2><p class="lead">'+done+' מתוך '+T.tasks.length+' בוצעו.</p>'+'';
  h+='<form class="form" id="tform"><input type="text" id="tt" placeholder="משימה חדשה" required><input type="month" id="td" class="inp"><select id="ta">'+opt('')+'</select><button class="btn solid">הוספה</button></form>';
- h+='<div class="chips">'+[['all','כולם'],['mine','שלי'],['none','ללא אחראי']].concat(mem.filter(e=>e!=me).map(e=>[e,nameOf(e)])).map(c=>'<button class="chip'+(tFilter.who==c[0]?' on':'')+'" data-who="'+esc(c[0])+'">'+esc(c[1])+'</button>').join('')+'<span style="width:12px"></span>'+[['open','פתוחות'],['done','בוצעו'],['all','הכול']].map(c=>'<button class="chip'+(tFilter.st==c[0]?' on':'')+'" data-st="'+c[0]+'">'+c[1]+'</button>').join('')+'</div>';
+ h+='<div class="chips">'+[['all','כולם'],['mine','שלי'],['none','ללא אחראי']].concat(mem.filter(e=>e!=me).map(e=>[e,nameOf(e)])).map(c=>'<button class="chip'+(tFilter.who==c[0]?' on':'')+'" data-who="'+esc(c[0])+'">'+esc(c[1])+'</button>').join('')+'<span style="width:12px"></span>'+[['open','פתוחות'],...(nw||tFilter.st=='wait'?[['wait','מחכות לתשובה '+nw]]:[]),['done','בוצעו'],['all','הכול']].map(c=>'<button class="chip'+(tFilter.st==c[0]?' on':'')+'" data-st="'+c[0]+'">'+c[1]+'</button>').join('')+'</div>';
  let cur=null;
- h+=list.length?list.map(t=>{const g=monthLabel(t.due);let hd='';if(g!==cur){cur=g;hd='<h3>'+esc(g)+'</h3>'}
-  if(t.id==edTask)return hd+taskForm(t,opt);
-  return hd+'<div class="item'+(t.status=='done'?' done':'')+'"><input type="checkbox" data-task="'+esc(t.id)+'"'+(t.status=='done'?' checked':'')+' aria-label="בוצע"><span class="tx">'+esc(t.title)+(t.updatedAt?'<br><span class="when">עודכן '+esc(stamp(t.updatedAt))+tzTag(D.tz)+'</span>':'')+'</span><select data-assign="'+esc(t.id)+'" aria-label="אחראי">'+opt(t.assignee)+'</select><a class="gbtn" target="_blank" rel="noopener" href="'+esc(calLink(t))+'" title="הוספת תזכורת ליומן גוגל שלי">+ ליומן</a><button class="gbtn" data-edtask="'+esc(t.id)+'">עריכה</button>'+(isAdmin()||t.createdBy==me?'<button class="x" data-deltask="'+esc(t.id)+'" aria-label="מחיקה">×</button>':'')+taskDo(t,1)+'</div>'}).join(''):'<div class="empty">אין משימות בסינון הזה.</div>';
+ h+=list.length?list.map(t=>{const g=urg(t)?'דחוף':monthLabel(t.due);let hd='';if(g!==cur){cur=g;hd='<h3'+(g=='דחוף'?' style="color:var(--err)"':'')+'>'+esc(g)+'</h3>'}
+  return hd+(t.id==edTask?taskForm(t,opt):taskRow(t,{full:1,opt}))}).join(''):'<div class="empty">אין משימות בסינון הזה.</div>';
  h+='<p class="foot">אחראים אפשריים הם המשתתפים בטיול. מנהל מוסיף משתתפים בלשונית הגדרות טיול.</p>';
  $('tabbody').innerHTML=h;
 }
-function taskForm(t,opt){const full=/^\d{4}-\d{2}-\d{2}$/.test(t.due||'');return '<form class="iform" id="teform" data-id="'+esc(t.id)+'"><input class="inp" type="text" id="et" value="'+esc(t.title)+'" maxlength="300" required aria-label="המשימה"><input class="inp" type="'+(full?'date':'month')+'" id="ed" value="'+esc(t.due)+'" aria-label="מועד"><select class="inp" id="ea" aria-label="אחראי">'+opt(t.assignee)+'</select><label class="f" style="flex:1 0 100%">קישורים, טלפונים ומיילים, אחד בכל שורה<textarea id="el" rows="3" placeholder="לדף ההזמנה https://...\nחב״ד 954-000-0000">'+esc(linksText(t.links))+'</textarea></label><label class="f" style="flex:1 0 100%">פרטים שיעזרו לבצע<textarea id="ei" rows="2" maxlength="800">'+esc(t.info||'')+'</textarea></label><button class="btn solid">שמירה</button><button type="button" class="btn" data-act="edx">ביטול</button></form>'}
-function calLink(t){
- const r=ymd(t.due),m=String(t.due||'').match(/^\d{4}-\d{2}-(\d{2})/),d=r?new Date(r[0],r[1]-1,m?+m[1]:1):new Date(),n=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);
- const f=x=>x.getFullYear()+String(x.getMonth()+1).padStart(2,'0')+String(x.getDate()).padStart(2,'0');
- return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(t.title)+'&dates='+f(d)+'/'+f(n)+'&details='+encodeURIComponent('משימה מהטיול: '+T.trip.title+(t.assignee?' · אחראי: '+nameOf(t.assignee):'')+(t.info?'\n'+t.info:'')+(linksOf(t).length?'\n'+linksText(linksOf(t)):''));
+function taskForm(t,opt){
+ const m=t.msg||{},ta=(id,l,v,rows,ph,mx)=>'<label class="f" style="flex:1 0 100%">'+l+'<textarea id="'+id+'" rows="'+rows+'"'+(mx?' maxlength="'+mx+'"':'')+(ph?' placeholder="'+ph+'"':'')+'>'+esc(v)+'</textarea></label>',mo=isMon(t);
+ return '<form class="iform" id="teform" data-id="'+esc(t.id)+'"><input class="inp" type="text" id="et" value="'+esc(t.title)+'" maxlength="300" required aria-label="המשימה"><select class="inp" id="ek" aria-label="סוג המועד"><option value="m"'+(mo?' selected':'')+'>לפי חודש</option><option value="d"'+(mo?'':' selected')+'>יום מדויק</option></select><input class="inp" type="'+(mo?'month':'date')+'" id="ed" value="'+esc(mo?(t.due||'').slice(0,7):t.due)+'" aria-label="מועד"><input class="inp" type="time" id="eh" value="'+esc(t.time||'')+'" aria-label="שעה"'+(mo?' hidden':'')+'><select class="inp" id="ea" aria-label="אחראי">'+opt(t.assignee)+'</select>'+
+ ta('el','קישורים, טלפונים ומיילים, אחד בכל שורה',linksText(t.links),3,'לדף ההזמנה https://...\nחב״ד 954-000-0000')+ta('ei','פרטים שיעזרו לבצע',t.info||'',2,'',800)+ta('ep','חלקים לסימון נפרד, אחד בכל שורה',(t.parts||[]).map(p=>p.label).join('\n'),2,'דנבר 9–12.7\nבוזמן 16–18.7')+ta('eg','הודעה מוכנה לשליחה',m.en||m.he||'',3,'',1500)+'<button class="btn solid">שמירה</button><button type="button" class="btn" data-act="edx">ביטול</button></form>';
 }
-async function saveTask(t,silent){try{const r=await api('saveTask',t);const i=T.tasks.findIndex(x=>x.id==r.id);if(i>=0)T.tasks[i]=r;else T.tasks.push(r);if(!silent)toast('נשמר');edTask='';afterTask()}catch(e){fail(e);afterTask()}}
+/* Quick changes send only what changed, so they never undo a part that someone else ticked. */
+const lean=t=>{const o={};['id','tripId','title','due','assignee','status'].forEach(k=>{o[k]=t[k]});return o};
+const modal=(html,big)=>{$('instm')&&$('instm').remove();const el=document.createElement('div');el.id='instm';el.className='modal';el.setAttribute('role','dialog');el.innerHTML='<div class="mbox'+(big?' big':'')+'">'+html+'</div>';document.body.appendChild(el);return el};
+function shareText(t){return[T.trip.title+': '+t.title,dueText(t)&&'מתי: '+dueText(t),t.info,(t.parts||[]).filter(p=>!p.done).map(p=>'- '+p.label).join('\n'),linksText(linksOf(t))].filter(Boolean).join('\n')}
+async function shareTask(t){const text=shareText(t);if(navigator.share)try{await navigator.share({text});return}catch(e){if(e.name=='AbortError')return}window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank')}
+/* A ready message: the person reads, changes if needed, and sends it from their own mail, SMS or WhatsApp. */
+function msgOpen(t,k,lang){
+ const l0=linksOf(t)[k],sib=linksOf(t).filter(x=>x.label==l0.label&&x.part==l0.part),l={label:l0.label,phone:(sib.find(x=>x.phone)||{}).phone,email:(sib.find(x=>x.email)||{}).email},m=l0.msg||t.msg,L=lang||(m.en?'en':'he'),fill=x=>String(x||'').replace(/\{name\}/g,D.me.name||''),dg=(l.phone||'').replace(/\D/g,''),intl=dg.length==10?'1'+dg:dg;
+ const el=modal('<h2>הודעה'+(l.label?' ל'+esc(l.label.replace(/^ה(?=מלון|מוזיאון|חווה)/,'')):'')+'</h2><p class="lead">קוראים, מתקנים אם צריך, ושולחים מהאפליקציה שתבחרו.</p>'+(m.en&&m.he?'<div class="seg"><button type="button" data-lang="en" class="'+(L=='en'?'on':'')+'">אנגלית</button><button type="button" data-lang="he" class="'+(L=='he'?'on':'')+'">עברית</button></div>':'')+'<textarea class="inp msgt" id="msgt" dir="'+(L=='en'&&!/[א-ת]/.test(m[L])?'ltr':'auto')+'">'+esc(fill(m[L]))+'</textarea><div class="row" style="margin-top:12px">'+
+  (l.email?'<button class="btn solid" data-send="mail">מייל</button>':'')+(l.phone?'<button class="btn solid" data-send="wa">וואטסאפ</button><button class="btn solid" data-send="sms">SMS</button>':'')+'<button class="btn" data-send="copy">העתקה</button><button class="btn" data-act="closem">סגירה</button></div><p class="foot">'+(l.phone?'אם אין להם וואטסאפ במספר הזה, שולחים SMS או מתקשרים. ':'')+'אחרי השליחה אפשר לסמן "מחכה לתשובה".</p>',1);
+ el.onclick=async e=>{const g=e.target.closest('[data-lang]'),b=e.target.closest('[data-send]');if(g)return msgOpen(t,k,g.dataset.lang);if(!b)return;const x=encodeURIComponent($('msgt').value),v=b.dataset.send;
+  if(v=='copy'){try{await navigator.clipboard.writeText($('msgt').value);toast('ההודעה הועתקה')}catch(z){$('msgt').select();toast('סמנו והעתיקו את הטקסט.',1)}return}
+  const u=v=='mail'?'mailto:'+l.email+'?subject='+encodeURIComponent(m.subject||T.trip.title)+'&body='+x:v=='wa'?'https://wa.me/'+intl+'?text='+x:'sms:+'+intl+(/iPhone|iPad|iPod/.test(navigator.userAgent)?'&':'?')+'body='+x;
+  if(v=='wa')window.open(u,'_blank');else location.href=u;if(t.status!='done')waitOpen(t,'נשלחה הודעה'+(l.label?': '+l.label:''))};
+}
+function waitOpen(t,note){
+ const w=t.wait||{},n=addD(todayKey(),3);
+ modal('<h2>מחכה לתשובה</h2><p class="lead">'+esc(t.title)+'</p><form id="wform" data-id="'+esc(t.id)+'"><label class="f">מה אמרו או מה נשלח<textarea class="inp" id="wn" rows="3" style="width:100%" maxlength="500" placeholder="למשל: הרב יבדוק ויחזור אליי">'+esc(w.note||note||'')+'</textarea></label><label class="f" style="display:block;margin-top:10px">מתי לחזור אליהם<br><input class="inp" type="date" id="wu" value="'+esc(w.until||n)+'" min="'+todayKey()+'"></label><div class="row" style="margin-top:14px"><button class="btn solid">שמירה</button>'+(t.wait?'<button type="button" class="btn" data-wclear="'+esc(t.id)+'">כבר ענו</button>':'')+'<button type="button" class="btn" data-act="closem">ביטול</button></div></form>');
+}
+/* When a booking task is done, offer to keep its details with the other bookings. */
+const BOOKT=/^(?:עכשיו: ?)?(?:להזמין|לקנות כרטיס|הזמנת)/;
+function askBook(t,part){
+ const p=part&&t.parts.find(x=>x.label==part),h=(p&&p.book)||(!part&&t.book)||(BOOKT.test(t.title)&&(!t.parts||!t.parts.length||part)?{type:'activity',title:part||t.title.replace(BOOKT,'').trim()}:null);
+ if(!h)return;const L=linksOf(t).filter(l=>!part||!l.part||l.part==part),ph=L.find(l=>l.phone),ur=L.find(l=>l.url);
+ HINT=Object.assign({phone:ph?ph.phone:'',url:ur&&!/google\.|booking\.com\/search/.test(ur.url)?ur.url:''},h);
+ modal('<h2>להוסיף להזמנות?</h2><p>'+esc(h.title)+'</p><p class="lead">נשאר להוסיף מספר אישור ומחיר. אפשר גם לצרף את הכרטיס, כדי שייפתח בלי קליטה.</p><div class="row"><button class="btn solid" data-act="prebook">כן, להוספה</button><button class="btn" data-act="closem">לא עכשיו</button></div>');
+}
+let HINT=null,openTask='';
+function calLink(t){
+ const e=isMon(t)?(t.due?t.due.slice(0,7)+'-01':todayKey()):t.due,f=x=>x.replace(/-/g,'');let ds=f(e)+'/'+f(addD(e,1)),more='';
+ if(t.time&&!isMon(t)){const h=n=>String(Math.floor(n/60)).padStart(2,'0')+String(n%60).padStart(2,'0')+'00',a=Math.max(0,mins(t.time)-15);ds=f(e)+'T'+h(a)+'/'+f(e)+'T'+h(Math.min(1439,a+30));more='השעה המדויקת: '+t.time+'. האירוע מתחיל 15 דקות קודם, כדי להתכונן.\n'}
+ return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent((t.time&&!isMon(t)?t.time+' ':'')+t.title)+'&dates='+ds+(t.time?'&ctz='+encodeURIComponent(D.tz||'America/New_York'):'')+'&details='+encodeURIComponent(more+'משימה מהטיול: '+T.trip.title+(t.assignee?' · אחראי: '+nameOf(t.assignee):'')+(t.info?'\n'+t.info:'')+(linksOf(t).length?'\n'+linksText(linksOf(t)):''));
+}
+async function saveTask(t,silent){try{const r=await api('saveTask',t);const i=T.tasks.findIndex(x=>x.id==r.id);if(i>=0)T.tasks[i]=r;else T.tasks.push(r);if(!silent)toast('נשמר');edTask='';afterTask();return r}catch(e){fail(e);afterTask()}}
 function afterTask(){if(tab=='today')todayTab();else if(tab=='tasks')tasks()}
+async function tickTask(t,on){const r=await saveTask(Object.assign(lean(t),{status:on?'done':'open'}),1);if(r&&on)askBook(r)}
+async function tickPart(t,i,on){const p=t.parts[i],r=await saveTask(Object.assign(lean(t),{partOp:{label:p.label,done:on}}),1);if(r){if(r.status=='done'&&t.status!='done')toast('כל החלקים בוצעו, והמשימה נסגרה');if(on)askBook(r,p.label)}}
 
 /* shopping */
 const KIND={buy:'לקנות',bring:'ציוד להביא'};
@@ -1420,8 +1533,8 @@ document.addEventListener('click',async e=>{
  const tb=e.target.closest('[data-tab]');if(tb){tab=tb.dataset.tab;if(tb.dataset.sk)shopKind=tb.dataset.sk;confirmDel=confirmRes=dayEdit=false;edTask=edItem=edBook=edJour=edExp='';shEdit=false;DR=[];mailSrc='';trip();if(!tb.classList.contains('tab'))window.scrollTo(0,0);return}
  const sc=e.target.closest('[data-stop]');if(sc){pick(sc.dataset.stop);return}
  const lb=e.target.closest('[data-date]');if(lb){const d=lb.dataset.date,n=LNEXT[statusOf(d)];try{const r=await api('setDayStatus',T.trip.tripId,d,n);setLod([r])}catch(err){fail(err)}return}
- const eb=e.target.closest('[data-edbook]');if(eb){if(eb.dataset.edbook=='mail'){DR=[];mailSrc=mailTxt=''}edBook=eb.dataset.edbook;books();window.scrollTo(0,0);return}
- const db=e.target.closest('[data-delbook]');if(db){if(!db.dataset.sure){db.dataset.sure=1;db.textContent='לחצו שוב למחיקה';return}try{await api('deleteBooking',db.dataset.delbook);T.bookings=T.bookings.filter(b=>b.id!=db.dataset.delbook);books();toast('ההזמנה נמחקה')}catch(err){fail(err)}return}
+ const eb=e.target.closest('[data-edbook]');if(eb){HINT=null;if(eb.dataset.edbook=='mail'){DR=[];mailSrc=mailTxt=''}edBook=eb.dataset.edbook;books();window.scrollTo(0,0);return}
+ const db=e.target.closest('[data-delbook]');if(db){if(!db.dataset.sure){db.dataset.sure=1;db.textContent='לחצו שוב למחיקה';return}try{await api('deleteBooking',db.dataset.delbook);bookMoney(T.bookings.find(b=>b.id==db.dataset.delbook));T.bookings=T.bookings.filter(b=>b.id!=db.dataset.delbook);books();toast('ההזמנה נמחקה')}catch(err){fail(err)}return}
  const jn=e.target.closest('[data-jname]');if(jn){$('ja').value=jWho=jn.dataset.jname;document.querySelectorAll('[data-jname]').forEach(x=>x.classList.toggle('on',x===jn));return}
  const jo=e.target.closest('[data-jopen]');if(jo){jDay=jo.dataset.jopen;tab='journal';trip();window.scrollTo(0,0);return}
  const ej=e.target.closest('[data-edj]');if(ej){edJour=ej.dataset.edj;journal();window.scrollTo(0,$('jform').getBoundingClientRect().top+scrollY-80);return}
@@ -1436,11 +1549,18 @@ document.addEventListener('click',async e=>{
  const sx=e.target.closest('[data-shx]');if(sx){shOp({del:shData(shDate).list[+sx.dataset.shx].t});return}
  const la=e.target.closest('[data-lodall]');if(la){const d=la.dataset.lodall;la.disabled=true;try{setLod(await api('setDayStatus',T.trip.tripId,sameLod(dayBy(d)),statusOf(d)));toast('כל הלילות כאן: '+LOD[statusOf(d)])}catch(err){fail(err)}la.disabled=false;return}
  const de=e.target.closest('[data-dayedit]');if(de){dayOpen=de.dataset.dayedit;dayEdit=true;if(tab!='cal'){tab='cal';trip()}else cal();window.scrollTo(0,0);return}
- const et=e.target.closest('[data-edtask]');if(et){edTask=et.dataset.edtask;tasks();$('et').focus();return}
+ const mo=e.target.closest('[data-more]');if(mo){openTask=openTask==mo.dataset.more?'':mo.dataset.more;tasks();return}
+ const mg=e.target.closest('[data-msg]');if(mg){const [id,k]=mg.dataset.msg.split('|');msgOpen(T.tasks.find(t=>t.id==id),+k);return}
+ const wa=e.target.closest('[data-wait]');if(wa){waitOpen(T.tasks.find(t=>t.id==wa.dataset.wait));return}
+ const wc=e.target.closest('[data-wclear]');if(wc){$('instm').remove();saveTask(Object.assign(lean(T.tasks.find(t=>t.id==wc.dataset.wclear)),{wait:null}));return}
+ const sr=e.target.closest('[data-share]');if(sr){shareTask(T.tasks.find(t=>t.id==sr.dataset.share));return}
+ const tv=e.target.closest('[data-tkopen]');if(tv){openTickets(tv.dataset.tkopen);return}
+ const td=e.target.closest('[data-tkdel]');if(td){if(!td.dataset.sure){td.dataset.sure=1;td.textContent='לחצו שוב למחיקה';return}const [b,f]=td.dataset.tkdel.split('|');try{T.bookings.find(x=>x.id==b).tickets=await api('deleteTicket',T.trip.tripId,b,f);closeTickets();if(T.bookings.find(x=>x.id==b).tickets.length)openTickets(b);if(tab=='book')books()}catch(err){fail(err)}return}
+ const et=e.target.closest('[data-edtask]');if(et){tab=='tasks'||(tab='tasks',trip());edTask=et.dataset.edtask;tasks();$('et').focus();return}
  const ei=e.target.closest('[data-editem]');if(ei){edItem=ei.dataset.editem;shop();$('eit').focus();return}
  const w=e.target.closest('[data-who]');if(w){tFilter.who=w.dataset.who;tasks();return}
  const s=e.target.closest('[data-st]');if(s){tFilter.st=s.dataset.st;tasks();return}
- const dt=e.target.closest('[data-deltask]');if(dt){try{await api('deleteTask',dt.dataset.deltask);T.tasks=T.tasks.filter(t=>t.id!=dt.dataset.deltask);tasks()}catch(err){fail(err)}return}
+ const dt=e.target.closest('[data-deltask]');if(dt){if(!dt.dataset.sure){dt.dataset.sure=1;dt.textContent='לחצו שוב למחיקה';return}try{await api('deleteTask',dt.dataset.deltask);T.tasks=T.tasks.filter(t=>t.id!=dt.dataset.deltask);tasks()}catch(err){fail(err)}return}
  const dop=e.target.closest('[data-dayopen]');if(dop){dayOpen=dop.dataset.dayopen;dayEdit=false;if(tab!='cal'){tab='cal';trip()}else cal();window.scrollTo(0,0);return}
  const kdy=e.target.closest('[data-kidsday]');if(kdy){kidsOpen=kdy.dataset.kidsday;if(tab!='kids'){tab='kids';trip()}else kids();window.scrollTo(0,0);return}
  const kd=e.target.closest('[data-kind]');if(kd){edItem='';shopKind=kd.dataset.kind;shop();return}
@@ -1454,6 +1574,8 @@ document.addEventListener('click',async e=>{
  const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
  if(act=='closelb'){$('lb')&&$('lb').remove();return}
  if(act=='import'){importFile(impFile);return}
+ if(act=='tkclose'){closeTickets();return}
+ if(act=='prebook'){$('instm').remove();edBook='new';tab='book';trip();window.scrollTo(0,0);return}
  if(act=='install'){installGuide();return}
  if(act=='closem'){$('instm')&&$('instm').remove();return}
  if(act=='impforce'){$('instm')&&$('instm').remove();importFile(pendImp,true);return}
@@ -1467,7 +1589,7 @@ document.addEventListener('click',async e=>{
  if(act=='sosedit'){sosOpen(1);return}
  if(act=='sosadd'){$('sosc').insertAdjacentHTML('beforeend',$('instm')._row({}));return}
  if(act=='sosprint'){printRaw('<section class="bpage"><h2>חירום · '+esc(T.trip.title)+'</h2><p><b>'+esc((sosNow()||{}).name||'')+'</b></p>'+sosHtml()+'</section>');return}
- if(act=='bkx'){if(edBook.startsWith('dr'))edBook='mail';else{edBook='';DR=[];mailTxt='';mailSrc=''}books();return}
+ if(act=='bkx'){if(edBook.startsWith('dr'))edBook='mail';else{edBook='';HINT=null;DR=[];mailTxt='';mailSrc=''}books();return}
  if(act=='drback'){DR=[];mailForm();return}
  if(act=='drsave'){saveDrafts(a);return}
  if(act=='jx'){edJour='';journal();return}
@@ -1516,8 +1638,11 @@ document.addEventListener('change',async e=>{
  if(el.id=='pfile'){uploadPhotos([...el.files]);el.value='';return}
  if(el.id=='ffile'){uploadFile(el.files[0]);el.value='';return}
  if(el.id=='gstop'){G.stop=el.value;loadPhotos();return}
- if(el.dataset.task){const t=T.tasks.find(x=>x.id==el.dataset.task);saveTask(Object.assign({},t,{status:el.checked?'done':'open'}),1);return}
- if(el.dataset.assign){const t=T.tasks.find(x=>x.id==el.dataset.assign);saveTask(Object.assign({},t,{assignee:el.value}));return}
+ if(el.dataset.task){const t=T.tasks.find(x=>x.id==el.dataset.task);tickTask(t,el.checked);return}
+ if(el.dataset.part){const [id,i]=el.dataset.part.split('|');tickPart(T.tasks.find(x=>x.id==id),+i,el.checked);return}
+ if(el.id=='ek'){const m=el.value=='m',d=$('ed'),v=d.value;d.type=m?'month':'date';d.value=v?m?v.slice(0,7):v.length==7?v+'-01':v:'';$('eh').hidden=m;return}
+ if(el.dataset.tkadd){addTickets(el.dataset.tkadd,[...el.files]);el.value='';return}
+ if(el.dataset.assign){const t=T.tasks.find(x=>x.id==el.dataset.assign);saveTask(Object.assign(lean(t),{assignee:el.value}));return}
  if(el.dataset.item){const i=T.items.find(x=>x.id==el.dataset.item);try{const r=await api('saveItem',Object.assign({},i,{done:el.checked}));Object.assign(i,r);shop()}catch(err){fail(err);shop()}return}
  if(el.dataset.bud){const v=Math.max(0,Math.round(+el.value||0)),b=T.budget.find(x=>x.category==el.dataset.bud);try{await api('saveBudget',T.trip.tripId,b.category,{[el.dataset.f]:v});b[el.dataset.f]=v;budget();toast('נשמר')}catch(err){fail(err)}return}
  if(el.dataset.role){const u=D.users.find(x=>x.email==el.dataset.role);saveUser({email:u.email,name:u.name,role:el.value,status:u.status});return}
@@ -1528,7 +1653,7 @@ document.addEventListener('submit',async e=>{
   try{if(f.id=='lform'){LG.email=$('lemail').value.trim();await raw('requestCode',LG.email);LG.step='code';login()}
    else{setToken(await raw('verifyCode',LG.email,$('lcode').value));LG={step:'email',email:''};$('main').innerHTML='<div class="loading">טוען…</div>';boot()}}
   catch(err){fail(err);b.disabled=false}return}
- if(f.id=='bkform'){const b=f.querySelector('.btn.solid');if(b.disabled)return;b.disabled=true;const o={tripId:T.trip.tripId,id:f.dataset.id};f.querySelectorAll('[data-b]').forEach(x=>{o[x.dataset.b]=x.value});if(f.dataset.dr!==''){DR[+f.dataset.dr]=o;edBook='mail';books();window.scrollTo(0,0);return}try{const r=await api('saveBooking',o),i=T.bookings.findIndex(x=>x.id==r.id);if(i>=0)T.bookings[i]=r;else T.bookings.push(r);edBook='';toast('ההזמנה נשמרה');if(tab=='book')books()}catch(err){fail(err);b.disabled=false}return}
+ if(f.id=='bkform'){const b=f.querySelector('.btn.solid');if(b.disabled)return;b.disabled=true;const o={tripId:T.trip.tripId,id:f.dataset.id};f.querySelectorAll('[data-b]').forEach(x=>{o[x.dataset.b]=x.type=='checkbox'?(x.checked?'yes':''):x.value});if(o.price)o.price=o.price.replace(/[$,\s]/g,'');if(o.price&&!(+o.price>=0)){toast('המחיר צריך להיות מספר.',1);b.disabled=false;return}const was=T.bookings.find(x=>x.id==o.id);if(f.dataset.dr!==''){DR[+f.dataset.dr]=o;edBook='mail';books();window.scrollTo(0,0);return}try{const r=await api('saveBooking',o),i=T.bookings.findIndex(x=>x.id==r.id);if(o.price!==undefined)bookMoney(was,r);if(i>=0)T.bookings[i]=r;else T.bookings.push(r);edBook='';HINT=null;toast('ההזמנה נשמרה'+(+r.price&&r.cat&&!was?' והתקציב עודכן':''));if(tab=='book')books()}catch(err){fail(err);b.disabled=false}return}
  if(f.id=='exform'){saveExp(f);return}
  if(f.id=='shform'){shEdit=false;shOp({addr:$('sha').value.trim(),note:$('shn').value.trim()});return}
  if(f.id=='shadd'){shOp({add:$('shi').value.trim()});return}
@@ -1536,7 +1661,12 @@ document.addEventListener('submit',async e=>{
  if(f.id=='sosform'){try{T.emergency=await api('saveEmergency',T.trip.tripId,{contacts:[...document.querySelectorAll('#sosc .erow')].map(r=>({name:r.children[0].value,phone:r.children[1].value})),insurance:$('sosi').value,insurancePhone:$('sosp').value,notes:$('sosn').value});toast('כרטיס החירום נשמר');sosOpen()}catch(err){fail(err)}return}
  if(f.id=='jform'){saveJournalForm(f);return}
  if(f.id=='edform'){saveDayForm(f);return}
- if(f.id=='teform'){const t=T.tasks.find(x=>x.id==f.dataset.id);let L;try{L=parseLinks($('el').value)}catch(x){fail(x);return}saveTask(Object.assign({},t,{title:$('et').value.trim(),due:$('ed').value,assignee:$('ea').value,links:L,info:$('ei').value.trim()}));return}
+ if(f.id=='wform'){const t=T.tasks.find(x=>x.id==f.dataset.id),w={note:$('wn').value.trim(),until:$('wu').value,by:D.me.name||'',at:isoLocal(new Date())};$('instm').remove();saveTask(Object.assign(lean(t),{status:'open',wait:w}),1).then(r=>r&&toast('נחזור לזה '+(w.until?dayWord(w.until):'בעוד 3 ימים')));return}
+ if(f.id=='teform'){const t=T.tasks.find(x=>x.id==f.dataset.id);let L;try{L=parseLinks($('el').value)}catch(x){fail(x);return}
+  // links keep the part and the message they had
+  L=L.map(l=>{const o=(t.links||[]).find(x=>(x.url||x.phone||x.email)==(l.url||l.phone||l.email));return o?Object.assign({},l,o.part?{part:o.part}:{},o.msg?{msg:o.msg}:{}):l});
+  const mo=$('ek').value=='m',P=$('ep').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>(t.parts||[]).find(p=>p.label==x)||{label:x,done:false}),g=$('eg').value.trim(),m0=t.msg||{},mt=m0.en||m0.he||'';
+  saveTask(Object.assign({},t,{title:$('et').value.trim(),due:$('ed').value,time:mo?'':$('eh').value,exact:!mo&&!!$('ed').value,assignee:$('ea').value,links:L,info:$('ei').value.trim(),parts:P,msg:g==mt?t.msg||null:g?Object.assign({subject:m0.subject||''},/[א-ת]/.test(g)?{he:g}:{en:g}):null}));return}
  if(f.id=='seform'){const i=T.items.find(x=>x.id==f.dataset.id);try{const r=await api('saveItem',Object.assign({},i,{text:$('eit').value.trim(),category:$('eic').value.trim()||'כללי',kind:$('eik').value}));if(r.kind!=(i.kind||'buy'))toast('הועבר ל'+KIND[r.kind]);Object.assign(i,r);edItem='';shop()}catch(err){fail(err)}return}
  if(f.id=='tform'){saveTask({tripId:T.trip.tripId,title:$('tt').value.trim(),due:$('td').value,assignee:$('ta').value,status:'open'})}
  else if(f.id=='sform'){const text=$('si').value.trim();if(!text)return;try{const r=await api('saveItem',{tripId:T.trip.tripId,text,kind:shopKind,category:$('sc').value.trim()||'כללי'});T.items.push(r);shop()}catch(err){fail(err)}}

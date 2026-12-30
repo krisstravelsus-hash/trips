@@ -87,6 +87,10 @@ h3{font:700 18px Rubik,Arial,sans-serif;margin:18px 0 6px;color:var(--pine)}
 .item{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .item input[type=checkbox]{width:22px;height:22px;accent-color:var(--teal);flex:none}
 .item .tx{flex:1 1 200px}
+.tdo{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tdo .btn{min-height:40px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;max-width:100%}
+.tdo .inf{flex:1 0 100%;font-size:14px;line-height:1.5;color:var(--mut);white-space:pre-line;overflow-wrap:anywhere}
+.iform label.f{display:grid;gap:4px;font-size:14px;font-weight:600}.iform label.f textarea{width:100%;font:inherit;font-weight:400;font-size:16px;color:inherit;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);overflow-wrap:anywhere}
 .item.it2{flex-wrap:nowrap}.item.it2 .tx{flex:1 1 0}
 .item.done .tx{color:var(--mut);text-decoration:line-through}
 .item select{font-size:14px;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--bg);max-width:180px}
@@ -395,7 +399,7 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* ---------- app layer: talks to Google from outside, and keeps working with no signal ----------
    Trips are kept on the phone and shown at once, then refreshed. Simple changes made with no signal wait in a queue. */
-const VER='1.0',API='https://script.google.com/macros/s/AKfycbzsSKTfBEMfc4Q2Gk2aH3FaZtuDJA4ygOmFQXAU4h5KeLA4G4DyVIdSBXf4SSVDtzEf/exec';
+const VER='1.1',API='https://script.google.com/macros/s/AKfycbzsSKTfBEMfc4Q2Gk2aH3FaZtuDJA4ygOmFQXAU4h5KeLA4G4DyVIdSBXf4SSVDtzEf/exec';
 const KEY='tripHubToken',LS={get(k){try{return localStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}},json(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}};
 let TOKEN=LS.get(KEY),OFF=false,FORCE=new Set(),EDITS=0,FLUSH=null,LOGOUT=0,NEWVER=false,WAITING=null;
 const offErr=()=>Object.assign(new Error('אין קליטה. הפעולה הזאת צריכה חיבור לרשת.'),{offline:true});
@@ -637,7 +641,7 @@ function impPicker(){impFile=null;return '<div class="pickf"><label class="btn">
 async function importFile(file,force){
  if(!file||busy)return;
  busy=true;const go=$('impgo');if(go){go.disabled=true;go.textContent='טוען…'}
- try{const text=await file.text();const r=await api('importTrip',text,!!force);impFile=null;CMP=null;D=await api('bootstrap');toast(r.replaced&&r.replaced.tasks!=null?'הרשימות הוחלפו: '+r.replaced.tasks+' משימות, '+r.replaced.shopping+' פריטים, '+r.replaced.budget+' שורות תקציב':r.patched?(r.patched.bookings&&!r.patched.days?'נוספו או עודכנו '+r.patched.bookings+' הזמנות':r.patched.days||r.patched.stops?'עודכנו '+r.patched.days+' ימים ו־'+r.patched.stops+' תחנות':'פרטי הטיול עודכנו'):r.replaced?'הטיול עודכן והרשימות הוחלפו':r.updated?'הטיול עודכן':'הטיול נוסף');busy=false;openTrip(r.tripId)}
+ try{const text=await file.text();const r=await api('importTrip',text,!!force);impFile=null;CMP=null;D=await api('bootstrap');toast(r.replaced&&r.replaced.tasks!=null?'הרשימות הוחלפו: '+r.replaced.tasks+' משימות, '+r.replaced.shopping+' פריטים, '+r.replaced.budget+' שורות תקציב':r.patched?(r.patched.tasks||(r.patched.missing||[]).length?'נוספו פרטים ל־'+r.patched.tasks+' משימות'+(r.patched.missing.length?'. '+r.patched.missing.length+' לא נמצאו באתר':''):r.patched.bookings&&!r.patched.days?'נוספו או עודכנו '+r.patched.bookings+' הזמנות':r.patched.days||r.patched.stops?'עודכנו '+r.patched.days+' ימים ו־'+r.patched.stops+' תחנות':'פרטי הטיול עודכנו'):r.replaced?'הטיול עודכן והרשימות הוחלפו':r.updated?'הטיול עודכן':'הטיול נוסף');busy=false;openTrip(r.tripId)}
  catch(e){busy=false;const m=String((e&&e.message)||'').match(/EDITED\|([\d,-]+)/);if(m)askOverwrite(file,m[1].split(','));else fail(e);if(go){go.disabled=false;go.textContent='טעינה'}}
 }
 function askOverwrite(file,ds){
@@ -878,7 +882,23 @@ async function printRaw(html){
 const mins=t=>{const m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?m[1]*60+ +m[2]:null};
 const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
 const dueSort=(a,b)=>(a.due||'9')<(b.due||'9')?-1:1;
-function taskLines(L){return L.map(t=>'<div class="item"><input type="checkbox" data-task="'+esc(t.id)+'" aria-label="בוצע"><span class="tx">'+esc(t.title)+'<br><span class="when">'+esc(monthLabel(t.due))+(t.assignee?' · '+esc(nameOf(t.assignee)):'')+'</span></span></div>').join('')}
+/* What it takes to do a task: buttons that open the booking page, dial or write. A number or site written in the title gets a button too. */
+const RX={url:/https?:\/\/[^\s"<>]+|(?:[a-z0-9-]+\.)+(?:com|org|gov|net|edu|il|us|io|co)(?:\/[^\s"<>)]*)?/i,mail:/[^\s@"<>,()]+@[^\s@"<>,()]+\.[a-z]{2,}/i,tel:/\+?\(?\d[\d\s().-]{7,}\d/};
+function findLink(x){let m=x.match(RX.mail);if(m)return[m[0],{email:m[0]}];m=x.match(RX.url);if(m)return[m[0],{url:/^http/i.test(m[0])?m[0]:'https://'+m[0]}];m=x.match(RX.tel);if(m&&m[0].replace(/\D/g,'').length>=9)return[m[0],{phone:m[0].trim()}];return null}
+const hostOf=u=>u.replace(/^https?:\/\/(www\.)?/,'').split('/')[0];
+function linksOf(t){if(t.links&&t.links.length)return t.links;const out=[];let s=t.title||'';for(let i=0;i<3;i++){const f=findLink(s);if(!f)break;out.push(Object.assign({label:''},f[1]));s=s.replace(f[0],' ')}return out}
+function linkBtn(l){
+ const tel=l.phone&&'<bdi dir="ltr">'+esc(l.phone)+'</bdi>';
+ return l.url?'<a class="btn sm" target="_blank" rel="noopener" href="'+esc(l.url)+'">↗ '+esc(l.label||hostOf(l.url))+'</a>':l.phone?'<a class="btn sm" href="tel:'+esc(l.phone.replace(/[^\d+]/g,''))+'">חיוג'+(l.label?': '+esc(l.label):'')+' '+tel+'</a>':'<a class="btn sm" href="mailto:'+esc(l.email)+'">מייל: '+(l.label?esc(l.label):'<bdi dir="ltr">'+esc(l.email)+'</bdi>')+'</a>';
+}
+const NEEDS=/להזמין|הזמנ|להתקשר|לקנות כרטיס|לתאם|לפנות|לאשר|לשאול|לברר|לבקש/;
+function taskDo(t,ask){
+ if(t.status=='done')return'';const L=linksOf(t),miss=ask&&!L.length&&!t.info&&NEEDS.test(t.title);
+ return L.length||t.info||miss?'<div class="tdo">'+(t.info?'<div class="inf">'+esc(t.info)+'</div>':'')+L.map(linkBtn).join('')+(miss?'<button class="gbtn" data-edtask="'+esc(t.id)+'">+ קישור או טלפון</button>':'')+'</div>':'';
+}
+const linksText=L=>(L||[]).map(l=>(l.label?l.label+' ':'')+(l.url||l.phone||l.email)).join('\n');
+function parseLinks(text){return text.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const f=findLink(x);if(!f)throw new Error('לא מצאתי קישור, טלפון או מייל בשורה: '+x.slice(0,40));return Object.assign({label:x.replace(f[0],'').replace(/^[\s:|,–-]+|[\s:|,–-]+$/g,'')},f[1])})}
+function taskLines(L){return L.map(t=>'<div class="item"><input type="checkbox" data-task="'+esc(t.id)+'" aria-label="בוצע"><span class="tx">'+esc(t.title)+'<br><span class="when">'+esc(monthLabel(t.due))+(t.assignee?' · '+esc(nameOf(t.assignee)):'')+'</span></span>'+taskDo(t)+'</div>').join('')}
 function todayTab(){
  const d=liveDay();if(!d)return preTrip();
  const i=T.plan.days.indexOf(d),s=stopBy(d.stop),next=T.plan.days[i+1],z=dayTz(d),sc=d.schedule||[],pts=dayRoute(d);
@@ -1203,15 +1223,15 @@ function tasks(){
  let cur=null;
  h+=list.length?list.map(t=>{const g=monthLabel(t.due);let hd='';if(g!==cur){cur=g;hd='<h3>'+esc(g)+'</h3>'}
   if(t.id==edTask)return hd+taskForm(t,opt);
-  return hd+'<div class="item'+(t.status=='done'?' done':'')+'"><input type="checkbox" data-task="'+esc(t.id)+'"'+(t.status=='done'?' checked':'')+' aria-label="בוצע"><span class="tx">'+esc(t.title)+(t.updatedAt?'<br><span class="when">עודכן '+esc(stamp(t.updatedAt))+tzTag(D.tz)+'</span>':'')+'</span><select data-assign="'+esc(t.id)+'" aria-label="אחראי">'+opt(t.assignee)+'</select><a class="gbtn" target="_blank" rel="noopener" href="'+esc(calLink(t))+'" title="הוספת תזכורת ליומן גוגל שלי">+ ליומן</a><button class="gbtn" data-edtask="'+esc(t.id)+'">עריכה</button>'+(isAdmin()||t.createdBy==me?'<button class="x" data-deltask="'+esc(t.id)+'" aria-label="מחיקה">×</button>':'')+'</div>'}).join(''):'<div class="empty">אין משימות בסינון הזה.</div>';
+  return hd+'<div class="item'+(t.status=='done'?' done':'')+'"><input type="checkbox" data-task="'+esc(t.id)+'"'+(t.status=='done'?' checked':'')+' aria-label="בוצע"><span class="tx">'+esc(t.title)+(t.updatedAt?'<br><span class="when">עודכן '+esc(stamp(t.updatedAt))+tzTag(D.tz)+'</span>':'')+'</span><select data-assign="'+esc(t.id)+'" aria-label="אחראי">'+opt(t.assignee)+'</select><a class="gbtn" target="_blank" rel="noopener" href="'+esc(calLink(t))+'" title="הוספת תזכורת ליומן גוגל שלי">+ ליומן</a><button class="gbtn" data-edtask="'+esc(t.id)+'">עריכה</button>'+(isAdmin()||t.createdBy==me?'<button class="x" data-deltask="'+esc(t.id)+'" aria-label="מחיקה">×</button>':'')+taskDo(t,1)+'</div>'}).join(''):'<div class="empty">אין משימות בסינון הזה.</div>';
  h+='<p class="foot">אחראים אפשריים הם המשתתפים בטיול. מנהל מוסיף משתתפים בלשונית הגדרות טיול.</p>';
  $('tabbody').innerHTML=h;
 }
-function taskForm(t,opt){const full=/^\d{4}-\d{2}-\d{2}$/.test(t.due||'');return '<form class="iform" id="teform" data-id="'+esc(t.id)+'"><input class="inp" type="text" id="et" value="'+esc(t.title)+'" maxlength="300" required aria-label="המשימה"><input class="inp" type="'+(full?'date':'month')+'" id="ed" value="'+esc(t.due)+'" aria-label="מועד"><select class="inp" id="ea" aria-label="אחראי">'+opt(t.assignee)+'</select><button class="btn solid">שמירה</button><button type="button" class="btn" data-act="edx">ביטול</button></form>'}
+function taskForm(t,opt){const full=/^\d{4}-\d{2}-\d{2}$/.test(t.due||'');return '<form class="iform" id="teform" data-id="'+esc(t.id)+'"><input class="inp" type="text" id="et" value="'+esc(t.title)+'" maxlength="300" required aria-label="המשימה"><input class="inp" type="'+(full?'date':'month')+'" id="ed" value="'+esc(t.due)+'" aria-label="מועד"><select class="inp" id="ea" aria-label="אחראי">'+opt(t.assignee)+'</select><label class="f" style="flex:1 0 100%">קישורים, טלפונים ומיילים, אחד בכל שורה<textarea id="el" rows="3" placeholder="לדף ההזמנה https://...\nחב״ד 954-000-0000">'+esc(linksText(t.links))+'</textarea></label><label class="f" style="flex:1 0 100%">פרטים שיעזרו לבצע<textarea id="ei" rows="2" maxlength="800">'+esc(t.info||'')+'</textarea></label><button class="btn solid">שמירה</button><button type="button" class="btn" data-act="edx">ביטול</button></form>'}
 function calLink(t){
  const r=ymd(t.due),m=String(t.due||'').match(/^\d{4}-\d{2}-(\d{2})/),d=r?new Date(r[0],r[1]-1,m?+m[1]:1):new Date(),n=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);
  const f=x=>x.getFullYear()+String(x.getMonth()+1).padStart(2,'0')+String(x.getDate()).padStart(2,'0');
- return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(t.title)+'&dates='+f(d)+'/'+f(n)+'&details='+encodeURIComponent('משימה מהטיול: '+T.trip.title+(t.assignee?' · אחראי: '+nameOf(t.assignee):''));
+ return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(t.title)+'&dates='+f(d)+'/'+f(n)+'&details='+encodeURIComponent('משימה מהטיול: '+T.trip.title+(t.assignee?' · אחראי: '+nameOf(t.assignee):'')+(t.info?'\n'+t.info:'')+(linksOf(t).length?'\n'+linksText(linksOf(t)):''));
 }
 async function saveTask(t,silent){try{const r=await api('saveTask',t);const i=T.tasks.findIndex(x=>x.id==r.id);if(i>=0)T.tasks[i]=r;else T.tasks.push(r);if(!silent)toast('נשמר');edTask='';afterTask()}catch(e){fail(e);afterTask()}}
 function afterTask(){if(tab=='today')todayTab();else if(tab=='tasks')tasks()}
@@ -1516,7 +1536,7 @@ document.addEventListener('submit',async e=>{
  if(f.id=='sosform'){try{T.emergency=await api('saveEmergency',T.trip.tripId,{contacts:[...document.querySelectorAll('#sosc .erow')].map(r=>({name:r.children[0].value,phone:r.children[1].value})),insurance:$('sosi').value,insurancePhone:$('sosp').value,notes:$('sosn').value});toast('כרטיס החירום נשמר');sosOpen()}catch(err){fail(err)}return}
  if(f.id=='jform'){saveJournalForm(f);return}
  if(f.id=='edform'){saveDayForm(f);return}
- if(f.id=='teform'){const t=T.tasks.find(x=>x.id==f.dataset.id);saveTask(Object.assign({},t,{title:$('et').value.trim(),due:$('ed').value,assignee:$('ea').value}));return}
+ if(f.id=='teform'){const t=T.tasks.find(x=>x.id==f.dataset.id);let L;try{L=parseLinks($('el').value)}catch(x){fail(x);return}saveTask(Object.assign({},t,{title:$('et').value.trim(),due:$('ed').value,assignee:$('ea').value,links:L,info:$('ei').value.trim()}));return}
  if(f.id=='seform'){const i=T.items.find(x=>x.id==f.dataset.id);try{const r=await api('saveItem',Object.assign({},i,{text:$('eit').value.trim(),category:$('eic').value.trim()||'כללי',kind:$('eik').value}));if(r.kind!=(i.kind||'buy'))toast('הועבר ל'+KIND[r.kind]);Object.assign(i,r);edItem='';shop()}catch(err){fail(err)}return}
  if(f.id=='tform'){saveTask({tripId:T.trip.tripId,title:$('tt').value.trim(),due:$('td').value,assignee:$('ta').value,status:'open'})}
  else if(f.id=='sform'){const text=$('si').value.trim();if(!text)return;try{const r=await api('saveItem',{tripId:T.trip.tripId,text,kind:shopKind,category:$('sc').value.trim()||'כללי'});T.items.push(r);shop()}catch(err){fail(err)}}

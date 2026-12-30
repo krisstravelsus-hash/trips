@@ -1,4 +1,4 @@
-// Version 1.1. Keeps the app on the phone so it opens with no signal. Trip data is kept by the page itself, not here.
+// Version 1.2. Keeps the app on the phone so it opens with no signal. Trip data is kept by the page itself, not here.
 const CACHE = 'trips-app', EXTRA = 'trips-extra', KEEP = 120;
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'leaflet.js', 'leaflet.css'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE)
@@ -12,6 +12,8 @@ self.addEventListener('fetch', e => {
   if (r.method !== 'GET') return;
   if (u.origin === location.origin) {
     if (u.pathname.endsWith('/version.txt')) return;
+    // The update button asks for a fresh copy. It must come from the network, not from the saved one.
+    if (r.cache === 'reload' && r.destination === '') return;
     e.respondWith(caches.open(CACHE).then(async c => (await c.match(r, { ignoreSearch: true })) || (r.mode === 'navigate' && (await c.match('./'))) || fetch(r)));
     return;
   }

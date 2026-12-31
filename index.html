@@ -273,6 +273,22 @@ a.gbtn{text-decoration:none}
 #show .sbar{display:flex;align-items:center;gap:8px;padding:10px max(4vw,16px) calc(10px + env(safe-area-inset-bottom,0px));background:#0a1611}
 #show .sbar .btn{background:rgba(255,255,255,.1);color:#fff;border-color:transparent}
 #show .sbar .cnt{margin-inline:auto;font-size:14px;color:#b9d0c3;white-space:nowrap}
+.slide .sc{max-height:100%;overflow-y:auto;scrollbar-width:none}
+.slide .alt{display:inline-block;background:#f3c46b;color:#3d2a05;border-radius:999px;padding:4px 14px;font:700 15px Rubik,Arial,sans-serif;margin-bottom:10px}
+.slide .kid{margin-top:12px;padding:9px 14px;border-radius:12px;background:rgba(255,255,255,.14);max-width:60ch;font-size:16px;line-height:1.45}
+.slide .dfacts{margin:14px 0 0;display:grid;gap:7px;max-width:60ch;font-size:16px;line-height:1.45}
+.slide .dfacts div{color:#eef3f0}.slide .dfacts b{color:#f6c9a3;margin-inline-end:6px}
+.slide .cr a{color:inherit}.slide.hasn .sc{padding-bottom:58px}.slide .cr .pn{display:block;font-size:13px;color:#fff}
+.slide .endb{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+@media(max-width:480px),(max-height:480px){.slide .dfacts{font-size:15px;gap:5px}.slide .endb .btn{padding:8px 12px}}
+.dcover{margin:0 0 18px}.dcover .photo{aspect-ratio:16/9;max-height:320px;width:100%}
+.dcover .play{top:auto;bottom:14px}
+.stale{margin:-8px 0 16px;font-size:14px;color:var(--mut,#5b6b62)}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.dgrid button{border:0;padding:0;border-radius:14px;overflow:hidden;position:relative;aspect-ratio:4/5;background:linear-gradient(135deg,#c9733f,#1f4d3a);color:#fff;text-align:start;cursor:pointer;font:inherit}
+.dgrid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dgrid .shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(8,18,13,.92),rgba(8,18,13,.1) 75%)}
+.dgrid span{position:absolute;inset-inline:12px;bottom:10px;line-height:1.3}.dgrid small{display:block;color:#f6c9a3;font-weight:700}
 @media(prefers-reduced-motion:reduce){#show .track{scroll-behavior:auto}}
 #infoform input[type=text]{flex:none;width:100%}
 textarea{font:inherit}
@@ -418,7 +434,7 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* ---------- app layer: talks to Google from outside, and keeps working with no signal ----------
    Trips are kept on the phone and shown at once, then refreshed. Simple changes made with no signal wait in a queue. */
-const VER='1.2',API='https://script.google.com/macros/s/AKfycbzsSKTfBEMfc4Q2Gk2aH3FaZtuDJA4ygOmFQXAU4h5KeLA4G4DyVIdSBXf4SSVDtzEf/exec';
+const VER='1.3',API='https://script.google.com/macros/s/AKfycbzsSKTfBEMfc4Q2Gk2aH3FaZtuDJA4ygOmFQXAU4h5KeLA4G4DyVIdSBXf4SSVDtzEf/exec';
 const KEY='tripHubToken',LS={get(k){try{return localStorage.getItem(k)||''}catch(e){return''}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}},json(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}};
 let TOKEN=LS.get(KEY),OFF=false,FORCE=new Set(),EDITS=0,FLUSH=null,LOGOUT=0,NEWVER=false,WAITING=null;
 const offErr=()=>Object.assign(new Error('אין קליטה. הפעולה הזאת צריכה חיבור לרשת.'),{offline:true});
@@ -475,17 +491,26 @@ async function syncTickets(d){
   if(n&&T&&T.trip.tripId==id&&tab=='book'&&calm())books();
  }catch(e){}finally{TKB=false}
 }
+/* The photos of a trip that starts within 45 days are saved ahead, so the shows open with no signal. sw.js does the saving. */
+let PHB=false;
+async function syncPhotos(d){
+ const t=d&&d.trip,P=d&&d.plan;if(PHB||!P||!t.start||(t.end&&t.end<todayKey())||t.start>addD(todayKey(),45)||!navigator.onLine||!('serviceWorker'in navigator)||!navigator.serviceWorker.controller||(navigator.connection&&navigator.connection.saveData))return;PHB=true;
+ try{const c=await caches.open('trips-extra'),L=(P.days||[]).flatMap(x=>(x.show&&x.show.slides)||[]).concat(P.stops||[],(P.presentation&&P.presentation.slides)||[]);let bad=0;
+  for(const u of new Set(L.map(s=>s.photo).filter(u=>/^https:\/\/[a-z.]*wikimedia\.org\//.test(u||'')))){if(!navigator.onLine||bad>4)break;if(await c.match(u))continue;try{await fetch(u,{mode:'no-cors',referrerPolicy:'no-referrer'})}catch(e){bad++}await new Promise(z=>setTimeout(z,250))}
+ }catch(e){}finally{PHB=false}
+}
+const extras=async d=>{await syncTickets(d);syncPhotos(d)};
 async function read(fn,a){
  const k=cacheKey(fn,a),c=LS.json(k);
- if(c&&!FORCE.has(k)){refresh(fn,a,k);if(fn=='getTrip')syncTickets(c.data);return c.data}
- try{const e=EDITS,d=await server(fn,a);FORCE.delete(k);if(e==EDITS&&!queue().length)keep(k,d);if(fn=='bootstrap')afterBoot(d);else syncTickets(d);return d}
+ if(c&&!FORCE.has(k)){refresh(fn,a,k);if(fn=='getTrip')extras(c.data);return c.data}
+ try{const e=EDITS,d=await server(fn,a);FORCE.delete(k);if(e==EDITS&&!queue().length)keep(k,d);if(fn=='bootstrap')afterBoot(d);else extras(d);return d}
  catch(e){if(e.offline&&c)return c.data;if(e.offline)throw new Error(fn=='getTrip'?'הטיול הזה עוד לא נשמר בטלפון. צריך לפתוח אותו פעם אחת עם קליטה.':'אין קליטה, ועוד לא נשמרו טיולים בטלפון.');throw e}
 }
 async function refresh(fn,a,k){
  try{
   if(queue().length&&!(await flush()))return;
   const e=EDITS,d=await server(fn,a);if(e!=EDITS||queue().length)return;
-  const old=LS.json(k),same=old&&JSON.stringify(old.data)==JSON.stringify(d);keep(k,d);if(fn=='getTrip')syncTickets(d);
+  const old=LS.json(k),same=old&&JSON.stringify(old.data)==JSON.stringify(d);keep(k,d);if(fn=='getTrip')extras(d);
   if(fn=='bootstrap'){afterBoot(d);if(!same&&D){D=d;if(view=='home'&&!busy&&!impFile)render();else if(view=='admin'&&!document.querySelector('#ue:focus'))render()}}
   else if(!same&&view=='trip'&&T&&T.trip.tripId==a[0])calm()?show(d):(WAITING=d,netBar());
  }catch(e){}
@@ -532,6 +557,7 @@ let PRE=false;async function afterBoot(d){
  try{Object.keys(localStorage).filter(k=>k.startsWith('c_trip_')&&!d.trips.some(t=>'c_trip_'+t.tripId==k)).forEach(LS.del);
   for(const t of d.trips.filter(t=>!t.end||t.end>=todayKey())){const k='c_trip_'+t.tripId,c=LS.json(k);if(T&&T.trip&&T.trip.tripId==t.tripId)continue;if(c&&Date.now()-c.at<36e5)continue;const e=EDITS,x=await server('getTrip',[t.tripId]);if(e==EDITS&&!queue().length)keep(k,x);while(TKB)await new Promise(z=>setTimeout(z,200));await syncTickets(x)}
  }catch(e){}finally{PRE=false}
+ for(const t of d.trips.slice().sort((a,b)=>String(a.start).localeCompare(b.start))){const c=LS.json('c_trip_'+t.tripId);while(PHB)await new Promise(z=>setTimeout(z,500));if(c)await syncPhotos(c.data)}
 }
 function netBar(){
  const el=$('net');if(!el)return;const n=queue().length,off=OFF||!navigator.onLine,c=view=='trip'&&T&&T.trip?LS.json('c_trip_'+T.trip.tripId):LS.json('c_boot');
@@ -585,10 +611,22 @@ function login(){
   '<p class="foot">צריכים גישה? שלחו את כתובת המייל שלכם למנהל הטיול.</p></div></div>';
  const f=$(e?'lemail':'lcode');if(f)f.focus();
 }
+/* A link from the daily mail: #show/<trip>/<date> opens that day with its show. It waits through the sign-in, and is used once. */
+async function linkShow(){
+ const m=location.hash.match(/^#show\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/);if(!m)return false;
+ try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+ let id='';try{id=decodeURIComponent(m[1])}catch(e){}
+ if(!D.trips.some(t=>t.tripId==id)){toast('הטיול שבקישור לא נמצא באתר.',1);return false}
+ closeShow();await openTrip(id,'cal');const d=T&&dayBy(m[2]);if(!T)return true;
+ if(d){dayOpen=d.date;cal();openShow(0,daySlides(d),'מצגת היום '+fmt(d.date))}
+ return true;
+}
+addEventListener('hashchange',()=>{if(D&&D.me&&D.me.status=='approved')linkShow()});
 async function boot(){
  if(!TOKEN){login();return}
  try{D=await api('bootstrap')}catch(e){if(!TOKEN)return;$('main').innerHTML='<div class="wrap"><div class="empty">'+esc(e.message||e)+'</div></div>';return}
  if(D.me.status!='approved'){top();$('main').innerHTML='<div class="wrap"><div class="empty"><h2>עוד אין לך גישה</h2><p>החשבון <b>'+esc(D.me.email)+'</b> עדיין לא אושר. שלחו את כתובת המייל הזו למנהל הטיול, ואחרי האישור רעננו את הדף.</p></div></div>';return}
+ if(await linkShow())return;
  const cur=D.trips.filter(t=>phase(t)=='now');
  if(view=='home'&&(D.trips.length==1||cur.length==1)){openTrip((cur[0]||D.trips[0]).tripId);return}
  render();
@@ -984,7 +1022,7 @@ function todayTab(){
  const i=T.plan.days.indexOf(d),s=stopBy(d.stop),next=T.plan.days[i+1],z=dayTz(d),sc=d.schedule||[],pts=dayRoute(d);
  let h=simDay?'<div class="note"><span>תצוגה לדוגמה: כך ייראה המסך ביום '+esc(fmt(d.date))+', לפי השעה עכשיו.</span><button class="btn sm" data-act="simoff">סגירת הדוגמה</button></div>':'';
  h+='<p class="lead" style="margin:0">יום '+(i+1)+' מתוך '+T.plan.days.length+' · יום '+WD[parseD(d.date).getDay()]+' '+esc(fmt(d.date))+(d.shabbat=='eve'?' · ערב שבת':d.shabbat=='day'?' · שבת'+(d.parasha?' '+esc(d.parasha):''):'')+'</p><h2 style="font-size:clamp(26px,5vw,38px);margin-bottom:4px">'+esc(s?s.name:d.base)+'</h2><p style="font-size:17px;margin:0 0 6px">'+esc(d.plan)+'</p><p class="lead" id="wx">'+wxText(WX[d.date])+'</p>';
- h+='<div class="tnow" id="tnow"></div><div class="row" style="margin:0 0 20px"><a class="btn solid" target="_blank" rel="noopener" href="'+esc(dayMapsUrl(d))+'">↗ '+(pts.length>1?'ניווט למסלול של היום':'פתיחה בגוגל מפות')+'</a><button class="btn" data-dayopen="'+esc(d.date)+'">דף היום המלא</button>'+(d.shabbat?'<button class="btn" data-shopen="'+esc(d.shabbat=='day'?d.date:addD(d.date,1))+'">מסך שבת</button>':'')+'<button class="btn" data-tab="photos">העלאת תמונות</button>'+(isAdmin()?'<button class="btn" data-dayedit="'+esc(d.date)+'">עריכה</button>':'')+'</div>';
+ h+='<div class="tnow" id="tnow"></div><div class="row" style="margin:0 0 20px"><button class="btn" data-dshow="'+esc(d.date)+'">▶ מצגת היום</button><a class="btn solid" target="_blank" rel="noopener" href="'+esc(dayMapsUrl(d))+'">↗ '+(pts.length>1?'ניווט למסלול של היום':'פתיחה בגוגל מפות')+'</a><button class="btn" data-dayopen="'+esc(d.date)+'">דף היום המלא</button>'+(d.shabbat?'<button class="btn" data-shopen="'+esc(d.shabbat=='day'?d.date:addD(d.date,1))+'">מסך שבת</button>':'')+'<button class="btn" data-tab="photos">העלאת תמונות</button>'+(isAdmin()?'<button class="btn" data-dayedit="'+esc(d.date)+'">עריכה</button>':'')+'</div>';
  const bk=bkOn(d.date);if(bk.length)h+='<h3 style="margin-top:0">הזמנות להיום</h3>'+bk.map(b=>bkCard(b,1)).join('');
  h+='<div class="tgrid"><div>'+(sc.length?'<h3 style="margin-top:0">סדר היום'+tzTag(z)+'</h3><ul class="tl" id="tl">'+sc.map(x=>'<li data-min="'+(mins(x.time)==null?'':mins(x.time))+'"><b>'+esc(hm(x.time))+'</b><span>'+esc(x.what)+'</span></li>').join('')+'</ul>':'<div class="empty">אין עדיין פעילויות ליום הזה.</div>')+'</div><div>';
  const inf=[];if(d.shabbat=='eve'&&d.candleLighting)inf.push(['הדלקת נרות','<b>'+esc(hm(d.candleLighting))+'</b>']);if(d.shabbat=='day'&&d.havdalah)inf.push(['הבדלה','<b>'+esc(hm(d.havdalah))+'</b>']);
@@ -995,7 +1033,7 @@ function todayTab(){
  h+='</div></div>';
  const xs=T.expenses.filter(x=>x.date==d.date);h+='<h3>הוצאות</h3><p style="margin:0 0 8px">'+(xs.length?'היום נרשמו '+money(xs.reduce((a,x)=>a+(+x.amount||0),0))+'.':'עוד לא נרשמו הוצאות היום.')+'</p><button class="btn" data-act="xnew">+ הוצאה</button>';
  const jt=[...new Set(T.journal.filter(j=>j.date==d.date).map(j=>j.author))];h+='<h3>יומן הטיול</h3><p style="margin:0 0 8px">'+(jt.length?'כבר כתבו היום: '+jt.map(esc).join(', ')+'.':'מה היה הכי כיף היום? משפט ותמונה מכל אחד.')+'</p><button class="btn" data-jopen="'+esc(d.date)+'">לכתיבה ביומן</button>';
- if(next){const f=(next.schedule||[])[0];h+='<h3>מחר</h3><div class="card"><b>'+esc((stopBy(next.stop)||{}).name||next.base)+'</b><div>'+esc(next.plan)+'</div>'+(f?'<div class="kv"><b>מתחילים ב־'+esc(hm(f.time))+':</b> '+esc(f.what)+'</div>':'')+(next.prep?'<div class="kv"><b>להכין:</b> '+esc(next.prep)+'</div>':'')+'</div>'}
+ if(next){const f=(next.schedule||[])[0];h+='<h3>מחר</h3><div class="card"><b>'+esc((stopBy(next.stop)||{}).name||next.base)+'</b><div>'+esc(next.plan)+'</div>'+(f?'<div class="kv"><b>מתחילים ב־'+esc(hm(f.time))+':</b> '+esc(f.what)+'</div>':'')+(next.prep?'<div class="kv"><b>להכין:</b> '+esc(next.prep)+'</div>':'')+'<button class="btn" style="margin-top:10px" data-dshow="'+esc(next.date)+'">▶ המצגת של מחר</button></div>'}
  const tk=T.tasks.filter(t=>t.status!='done'&&!parked(t)&&t.due&&(isMon(t)?t.due.slice(0,7)<=d.date.slice(0,7):t.due<=addD(d.date,1))).sort(dueSort).slice(0,6);
  if(tk.length)h+='<h3>משימות פתוחות</h3>'+taskLines(tk);
  $('tabbody').innerHTML=h;markNow();loadWx(d);
@@ -1155,7 +1193,7 @@ const sameLod=d=>T.plan.days.filter(x=>x.lodging&&x.lodging==d.lodging&&!x.noNig
 function dayPage(date){
  const d=dayBy(date),i=T.plan.days.indexOf(d),s=stopBy(d.stop),pts=dayRoute(d),st=statusOf(d.date),z=dayTz(d),prev=T.plan.days[i-1],next=T.plan.days[i+1];
  let h='<div class="daynav"><button class="btn" data-act="calback">→ ללוח</button><span>'+(isAdmin()?'<button class="btn" data-dayedit="'+esc(d.date)+'">עריכת היום</button>':'')+''+(prev?'<button class="btn" data-dayopen="'+prev.date+'">→ '+esc(fmt(prev.date))+'</button>':'')+(next?'<button class="btn" data-dayopen="'+next.date+'">'+esc(fmt(next.date))+' ←</button>':'')+'</span></div>';
- h+='<div class="dayhead" style="--c:'+stopClr(d.stop)+'"><div class="dn">יום '+(i+1)+' · יום '+WD[parseD(d.date).getDay()]+' '+esc(fmt(d.date))+'</div><h2>'+esc(s?s.name:d.stop)+'</h2><p>'+esc(d.plan)+'</p><div class="meta">'+(+d.driveHours?'<span class="pill">נסיעה כ־'+esc(d.driveHours)+' ש׳</span>':'')+(d.transfer?'<span class="pill">יום מעבר</span>':'')+(d.shabbat=='eve'?'<span class="pill sh">ערב שבת</span>':'')+(d.shabbat=='day'?'<span class="pill sh">שבת'+(d.parasha?' · '+esc(d.parasha):'')+'</span>':'')+(d.group?'<span class="pill grp">כל המשפחות</span>':'')+'</div></div>';
+ h+='<div class="dayhead" style="--c:'+stopClr(d.stop)+'"><div class="dn">יום '+(i+1)+' · יום '+WD[parseD(d.date).getDay()]+' '+esc(fmt(d.date))+'</div><h2>'+esc(s?s.name:d.stop)+'</h2><p>'+esc(d.plan)+'</p><div class="meta">'+(+d.driveHours?'<span class="pill">נסיעה כ־'+esc(d.driveHours)+' ש׳</span>':'')+(d.transfer?'<span class="pill">יום מעבר</span>':'')+(d.shabbat=='eve'?'<span class="pill sh">ערב שבת</span>':'')+(d.shabbat=='day'?'<span class="pill sh">שבת'+(d.parasha?' · '+esc(d.parasha):'')+'</span>':'')+(d.group?'<span class="pill grp">כל המשפחות</span>':'')+'</div></div>'+dayCover(d);
  h+='<div class="daygrid"><div><div id="dmap"></div><a class="btn solid" style="margin-top:10px" target="_blank" rel="noopener" href="'+esc(dayMapsUrl(d))+'">↗ '+(pts.length>1?'המסלול של היום בגוגל מפות':'פתיחה בגוגל מפות')+'</a>';
  if(pts.length>1)h+='<ol class="rpts">'+pts.map(p=>'<li>'+esc(p.name)+'</li>').join('')+'</ol>';
  h+='</div><div>';
@@ -1223,6 +1261,7 @@ function showTab(){
  const P=T.plan,c=P.stops.find(s=>s.photo);
  let h='<h2>מצגת הטיול</h2><p class="lead">הטיול כולו, תחנה אחרי תחנה, עם תמונות, תאריכים ומה עושים בכל מקום. '+(T.plan.presentation&&T.plan.presentation.slides&&T.plan.presentation.slides.length?'השקפים מגיעים מקובץ הטיול.':'נבנית אוטומטית מתוכנית הטיול ומתעדכנת איתה.')+'</p>';
  h+='<button class="showcover" data-act="show"><div class="photo"><span class="ph">'+esc(T.trip.title)+'</span>'+(c?'<img src="'+esc(c.photo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'</div><span class="play">▶ הפעלת המצגת · '+buildSlides().length+' שקפים</span></button>';
+ if(P.days.length)h+='<h3 style="margin-top:28px">מצגת לכל יום</h3><p class="lead">בוחרים יום ורואים מה מחכה בו, ומה עושים אם התוכנית משתנה.</p><div class="dgrid">'+P.days.map((d,i)=>{const s=stopBy(d.stop)||{};return '<button data-dshow="'+esc(d.date)+'">'+pic(dayPhoto(d))+'<div class="shade"></div><span><small>יום '+(i+1)+' · '+esc(fmt(d.date))+'</small><b>'+esc((dayFile(d)||[{}])[0].title||s.short||s.name||d.base)+'</b></span></button>'}).join('')+'</div>';
  const emb=slidesEmbed(T.trip.slidesUrl);
  h+='<h3 style="margin-top:28px">מצגת גוגל</h3>';
  if(emb)h+='<div class="gsl"><iframe src="'+esc(emb)+'" allowfullscreen loading="lazy" title="מצגת גוגל"></iframe></div><div class="row" style="margin-top:10px"><a class="btn" target="_blank" rel="noopener" href="'+esc(T.trip.slidesUrl)+'">↗ פתיחה בגוגל מצגות</a>'+(isAdmin()?'<button class="btn danger" data-act="sldel">הסרת הקישור</button>':'')+'</div><p class="foot">מי שאין לו הרשאת צפייה בקובץ המצגת יראה הודעת שגיאה. משתפים את הקובץ עם משתתפי הטיול בדרייב.</p>';
@@ -1273,9 +1312,32 @@ function buildSlides(){
  out.push('<section class="slide">'+slideImg(last)+'<div class="shade"></div><div class="sc"><div class="w">'+esc(T.trip.title)+'</div><h2>נתראה בדרך</h2><p>'+P.days.length+' ימים, '+ids.length+' תחנות ו־'+shabStops().size+' שבתות. כל הפרטים, המשימות והתמונות נמצאים באתר.</p></div></section>');
  return out;
 }
-function openShow(i){
- const sl=buildSlides();closeShow();
- const el=document.createElement('div');el.id='show';el.setAttribute('role','dialog');el.setAttribute('aria-label','מצגת הטיול');
+/* A short show for every day. day.show.slides comes from the trip file (open, place, alt). Without it the site builds a basic one from the plan.
+   The closing slide is always built here, so lodging, times and the mission stay up to date. */
+const dayFile=d=>d.show&&Array.isArray(d.show.slides)&&d.show.slides.length?d.show.slides:null;
+const dayStale=d=>!!dayFile(d)&&!!d.editedAt&&d.editedAt>(d.show.builtAt||'');
+function dayDeck(d){
+ const s=stopBy(d.stop)||{},f=dayFile(d);if(f)return f;
+ const out=[{type:'open',title:s.name||d.base,text:d.plan,photo:s.photo,photoCredit:s.photoCredit,photoPage:s.photoPage}];
+ if((d.schedule||[]).length)out.push({type:'place',title:'מה עושים היום',items:d.schedule.map(x=>hm(x.time)+' '+x.what)});
+ if(d.planB)out.push({type:'alt',title:'תוכנית ב׳',text:d.planB});
+ return out;
+}
+const dayPhoto=d=>{const x=dayDeck(d).find(s=>s.photo)||stopBy(d.stop)||{};return x.photo||''};
+const pic=(u,alt)=>u?'<img src="'+esc(u)+'" alt="'+esc(alt||'')+'" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'';
+function daySlides(d){
+ const i=T.plan.days.indexOf(d),next=T.plan.days[i+1],when='יום '+(i+1)+' · יום '+WD[parseD(d.date).getDay()]+' '+esc(fmt(d.date));
+ const out=dayDeck(d).map((s,n)=>{const alt=s.type=='alt',st=s.stop?stopBy(s.stop):null,ph=s.photo||(st&&st.photo)||'',c=s.photoCredit||(!s.photo&&st&&st.photoCredit)||'',pg=/^https:\/\//.test(s.photoPage||'')?s.photoPage:'';
+  return '<section class="slide'+(ph&&s.photoNote?' hasn':'')+'">'+pic(ph,s.title)+'<div class="shade"></div><div class="sc">'+(alt?'<div class="alt">אם משתנה התוכנית</div>':'')+'<div class="w">'+(n?esc(alt?s.when||'':s.time?hm(s.time):''):when)+'</div><h2>'+esc(s.title)+'</h2>'+(s.text?'<p>'+esc(s.text)+'</p>':'')+(s.items&&s.items.length?'<ul class="sl">'+s.items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+(s.kids?'<div class="kid"><b>לילדים:</b> '+esc(s.kids)+'</div>':'')+(!n&&dayStale(d)?'<div class="kid">היום הזה נערך באתר אחרי שהמצגת נבנתה. התוכנית המעודכנת בדף היום.</div>':'')+'</div>'+(ph&&(c||s.photoNote)?'<span class="cr">'+(s.photoNote?'<span class="pn">'+esc(s.photoNote)+'</span>':'')+(pg&&c?'<a target="_blank" rel="noopener" href="'+esc(pg)+'">'+esc(c)+'</a>':esc(c))+'</span>':'')+'</section>'});
+ const f=[],first=(d.schedule||[])[0];if(first)f.push(['מתחילים:',hm(first.time)+' '+first.what]);if(d.shabbat=='eve'&&d.candleLighting)f.push(['הדלקת נרות:',hm(d.candleLighting)]);if(d.shabbat=='day'&&d.havdalah)f.push(['הבדלה:',hm(d.havdalah)]);
+ if(d.lodging&&!d.noNight)f.push(['לינה:',d.lodging]);if(d.prep)f.push(['להכין:',d.prep]);if(d.kidsMission)f.push(['המשימה לילדים:',d.kidsMission]);
+ out.push('<section class="slide">'+pic(dayPhoto(d))+'<div class="shade" style="background:rgba(8,18,13,.78)"></div><div class="sc" style="padding-top:44px"><div class="w">'+when+'</div><h2>מוכנים?</h2><div class="dfacts">'+f.map(x=>'<div><b>'+x[0]+'</b>'+esc(x[1])+'</div>').join('')+'</div><div class="endb">'+(next?'<button class="btn solid" data-dshow="'+esc(next.date)+'">▶ היום הבא: '+esc((stopBy(next.stop)||{}).short||(stopBy(next.stop)||{}).name||next.base)+'</button>':'')+'<button class="btn" data-dayopen="'+esc(d.date)+'">דף היום המלא</button></div></div></section>');
+ return out;
+}
+function dayCover(d){const p=dayPhoto(d);return '<button class="showcover dcover" data-dshow="'+esc(d.date)+'"><div class="photo">'+pic(p)+'</div><span class="play">▶ מצגת היום · '+(dayDeck(d).length+1)+' שקפים</span></button>'+(dayStale(d)?'<p class="stale">היום נערך באתר אחרי שהמצגת נבנתה. הפרטים בדף הזה הם המעודכנים.</p>':'')}
+function openShow(i,sl,label){
+ sl=sl||buildSlides();closeShow();
+ const el=document.createElement('div');el.id='show';el.setAttribute('role','dialog');el.setAttribute('aria-label',label||'מצגת הטיול');
  el.innerHTML='<div class="bars">'+sl.map(()=>'<i></i>').join('')+'</div><div class="track">'+sl.join('')+'</div><div class="sbar"><button class="btn" data-act="shx">סגירה</button><button class="btn" data-act="shplay">▶ ניגון</button><span class="cnt"></span><button class="btn" data-act="shp" aria-label="הקודם">→</button><button class="btn" data-act="shn" aria-label="הבא">←</button></div>';
  document.body.appendChild(el);document.body.style.overflow='hidden';
  SH={el,track:el.querySelector('.track'),n:sl.length,i:0,play:false,timer:null};
@@ -1561,7 +1623,8 @@ document.addEventListener('click',async e=>{
  const w=e.target.closest('[data-who]');if(w){tFilter.who=w.dataset.who;tasks();return}
  const s=e.target.closest('[data-st]');if(s){tFilter.st=s.dataset.st;tasks();return}
  const dt=e.target.closest('[data-deltask]');if(dt){if(!dt.dataset.sure){dt.dataset.sure=1;dt.textContent='לחצו שוב למחיקה';return}try{await api('deleteTask',dt.dataset.deltask);T.tasks=T.tasks.filter(t=>t.id!=dt.dataset.deltask);tasks()}catch(err){fail(err)}return}
- const dop=e.target.closest('[data-dayopen]');if(dop){dayOpen=dop.dataset.dayopen;dayEdit=false;if(tab!='cal'){tab='cal';trip()}else cal();window.scrollTo(0,0);return}
+ const dsh=e.target.closest('[data-dshow]');if(dsh){const d=dayBy(dsh.dataset.dshow);if(d)openShow(0,daySlides(d),'מצגת היום '+fmt(d.date));return}
+ const dop=e.target.closest('[data-dayopen]');if(dop){closeShow();dayOpen=dop.dataset.dayopen;dayEdit=false;if(tab!='cal'){tab='cal';trip()}else cal();window.scrollTo(0,0);return}
  const kdy=e.target.closest('[data-kidsday]');if(kdy){kidsOpen=kdy.dataset.kidsday;if(tab!='kids'){tab='kids';trip()}else kids();window.scrollTo(0,0);return}
  const kd=e.target.closest('[data-kind]');if(kd){edItem='';shopKind=kd.dataset.kind;shop();return}
  const di=e.target.closest('[data-delitem]');if(di){try{await api('deleteItem',di.dataset.delitem);T.items=T.items.filter(t=>t.id!=di.dataset.delitem);shop()}catch(err){fail(err)}return}
